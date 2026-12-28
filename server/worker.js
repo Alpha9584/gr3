@@ -34,6 +34,7 @@ export class Room {
     else if (m?.t === 'b' && nums(m.p, 6) && Number.isInteger(m.to)) { if (now - (r.b || 0) < 200) return; r.b = now; this.all({ t: 'b', id: me.id, p: m.p, to: m.to }, ws); } // a shot: from, to, and who it hit
     else if (m?.t === 'k' && Number.isInteger(m.by)) this.all({ t: 'k', id: me.id, by: m.by }, ws); // "I was shot by"
     else if (m?.t === 'c') { const x = line(m.m), c = r.c = (r.c || []).filter(t => now - t < 10000); if (!x || c.length >= 6) return; c.push(now); this.all({ t: 'c', id: me.id, m: x }, ws); } // chat: passed on, never kept
+    else if (m?.t === 'p' && Number.isInteger(m.to)) { const x = line(m.m), c = r.c = (r.c || []).filter(t => now - t < 10000); if (!x || c.length >= 6) return; c.push(now); const w = this.state.getWebSockets().find(w => w.deserializeAttachment()?.id === m.to); if (w) w.send(JSON.stringify({ t: 'p', id: me.id, m: x })); else ws.send(JSON.stringify({ t: 'p', id: m.to, gone: 1 })); } // a whisper: only to that person
     else if (m?.t === 'i' && nums(m.v, 4)) { ws.serializeAttachment({ ...me, v: m.v }); this.all({ t: 'i', id: me.id, v: m.v }, ws); } // for the scoreboard
     else if (m?.t === 'n') this.ref.open(me.id, me.n, String(m.k), now);
     else if (m?.t === 'y') this.ref.join(me.id, me.n, now);
