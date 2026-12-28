@@ -169,7 +169,7 @@ function smoking(p, dt) {
   p.pf = (p.pf || 0) - dt; if (t > 3.5 && t < (v ? 5.3 : 4.6) && p.pf < 0) { p.pf = v ? .055 : .12; puff(M.x, M.y, M.z, F.x * (v ? .75 : .5) + (Math.random() - .5) * .25, F.z * (v ? .75 : .5) + (Math.random() - .5) * .25, v ? 1.05 : .3, v ? 4.2 : 2, !v); } else if (!v && p.pf < 0 && e < .5) { p.pf = .35; puff(p.stick.position.x, p.stick.position.y + .03, p.stick.position.z, 0, 0, .07, 1.6, true); }
 }
 /* somebody who logs in with the name of a colleague from this list plays as him, and the one who normally sits there is gone until they leave */
-const ROLES = [{ kind: 'Youssef', re: /^youss?ef(?![\p{L}\p{N}])/iu, smoke: 'vape', cyc: 2 }], roleOf = n => ROLES.find(r => r.re.test(n || ''));
+const ROLES = [{ kind: 'Youssef', re: /^yoma(?![\p{L}\p{N}])/iu, smoke: 'vape', cyc: 2 }], roleOf = n => ROLES.find(r => r.re.test(n || ''));
 function roles() {
   for (const r of ROLES) { const on = G.started && roleOf(NET.name) === r || [...NET.others.values()].some(o => roleOf(o.name) === r); if (on === !!r.npc) continue; if (on) { const p = r.npc = FOLK.find(p => p.kind === r.kind); FOLK.splice(FOLK.indexOf(p), 1); CREW.splice(CREW.indexOf(p), 1); scene.remove(p.g); if (p.stick) p.stick.visible = false; } else { FOLK.push(r.npc); CREW.push(r.npc); r.npc = null; } }
 }

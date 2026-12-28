@@ -28,7 +28,7 @@ function enterCar(c) {
   ownBody(c);
   freeCollider(c); c.g.traverse(m => m.castShadow = false); c.v = 0; c.u = 0; c.steer = 0; c.out = 0; c.marks = null; c.pitch ??= 0; G.car = c; document.body.classList.add('driving'); G.yaw = c.r - HP; G.pitch = -.12; G.amp = 0; G.shadow = null; sfx('door', .5);
   if (AC && !engine) { const o = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain(); o.type = 'sine'; o2.type = 'triangle'; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(master); o.start(); o2.start(); engine = { o, o2, g }; }
-  toast('Company car', TOUCH ? 'Left thumb drives. (P) is the handbrake, next to it is the horn.' : 'W A S D to drive, Space for the handbrake, F for the horn, E to get out.');
+  toast('Company car', TOUCH ? 'Left thumb drives. (P) is the handbrake, next to it is the horn.' : 'W A S D to drive, Space for the handbrake, H for the horn, E to get out.');
 }
 function besideCar(c) { // a free spot next to the car
   const [ax, az] = carAxis(c); for (const [a, b] of [[.2, -1.35], [.2, 1.35], [-2.6, 0], [2.6, 0], [-1.5, -1.5], [-1.5, 1.5]]) { const x = c.x + ax * a - az * b, z = c.z + az * a + ax * b, [rx, rz] = resolve(x, z, c.y), f = floorAt(x, z, c.y + .2); if (Math.hypot(rx - x, rz - z) < .05 && Math.abs(f - c.y) < .5) return [x, z, f]; } return null;
@@ -52,7 +52,7 @@ function driveStep(dt) {
   const [fx, fz] = carAxis(c), F = floorAt(c.x + fx * 1.3, c.z + fz * 1.3, c.y + .2), B = floorAt(c.x - fx * 1.3, c.z - fz * 1.3, c.y + .2); if (F > -9 && B > -9) { c.y += ((F + B) / 2 - c.y) * Math.min(1, dt * (10 + Math.abs(c.v))); c.pitch += (Math.atan((F - B) / 2.6) - c.pitch) * Math.min(1, dt * 8); }
   c.lift = (c.lift || 0) + ((nearRoad(c.x, c.z, -.3) ? .05 : 0) - (c.lift || 0)) * Math.min(1, dt * 12); c.g.position.set(c.x, c.y + c.lift, c.z); c.g.rotation.set(0, c.r, c.pitch, 'YXZ'); c.roll = (c.roll || 0) - 6 * Math.tanh(c.v / 6) * dt / K.wr; /* shown slower at speed, or the spokes seem to run backwards */ if (!hb) c.rear = (c.rear || 0) - 6 * Math.tanh(c.v / 6) * dt / K.wr; for (const w of c.wheels) { w.sp.rotation.z = w.front ? c.roll : c.rear || 0; if (w.front) w.w.rotation.y = ang; } Object.assign(G, { x: c.x, z: c.z, y: c.y, eye: c.y, vy: 0, ground: true, swim: false });
   if (Math.abs(c.v) > .6) { let e = c.r - .55 * Math.atan2(c.u, Math.abs(c.v)) * Math.sign(c.v) - HP - G.yaw; /* look partly where the car is sliding */ e = Math.atan2(Math.sin(e), Math.cos(e)); G.yaw += e * Math.min(1, dt * 2.2); }
-  if (k.KeyF && !c.horn && AC && !G.mute) { tone(415, 412, .35, .12, 'sawtooth'); tone(523, 520, .35, .1, 'sawtooth'); } c.horn = !!k.KeyF;
+  const honk = !!(k.KeyH || k.KeyF); if (honk && !c.horn && AC && !G.mute) { tone(415, 412, .35, .12, 'sawtooth'); tone(523, 520, .35, .1, 'sawtooth'); } c.horn = honk;
   if (engine) { const s = Math.abs(c.v); engine.g.gain.value = G.mute ? 0 : .012 + s * .004; engine.o.frequency.value = 95 + s * 34; engine.o2.frequency.value = 190 + s * 51; }
 }
 /* tyre marks, smoke and noise when the tyres slide */
