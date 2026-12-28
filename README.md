@@ -14,6 +14,8 @@ Open `index.html` in Chrome (tested). Other recent browsers with WebGL 2 should 
 - `src/boss.js`: Fabien. How he finds his way, what he can see, and the chase
 - `src/online.js`: other players, riding along in their cars
 - `src/guns.js`: guns, for players only
+- `src/chat.js`: chat, scoreboard, the "What's new" screen (change `NEWS` to show it again)
+- `src/games.js`: duck hunt race, Fabien mode, car race. `src/referee.js` holds the rules and also runs on the server, `src/gamedata.js` the duck places and the lap
 - `server/worker.js`, `wrangler.jsonc`: the online part, for Cloudflare
 - `src/game.js`: movement, light, sound, map, tasks
 

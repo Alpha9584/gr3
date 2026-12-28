@@ -91,7 +91,7 @@ function talkTo(p) {
 }
 function extraUse() { // called when nothing more important is in reach
   { const r = rideUse(); if (r) return r; }
-  if (G.y < 2 && G.y > -1) { const c = FLEET.filter(c => !c.by).map(c => [Math.hypot(c.x - G.x, c.z - G.z), c]).sort((a, b) => a[0] - b[0])[0]; if (c && c[0] < 2.6 && Math.abs(c[1].y - G.y) < 1) return [c[1].set.name === 'carRust' ? 'Drive the old BMW' : 'Drive the car', () => enterCar(c[1])]; }
+  if (G.y < 2 && G.y > -1 && !playing('boss')) { const c = FLEET.filter(c => !c.by).map(c => [Math.hypot(c.x - G.x, c.z - G.z), c]).sort((a, b) => a[0] - b[0])[0]; if (c && c[0] < 2.6 && Math.abs(c[1].y - G.y) < 1) return [c[1].set.name === 'carRust' ? 'Drive the old BMW' : 'Drive the car', () => enterCar(c[1])]; }
   if (G.room?.n === 'Game room') for (const v of INST.values()) if (v.name === 'arcade') for (const a of v.a) if (Math.hypot(a[0] - G.x, a[2] - G.z) < 1.35) return ['Play Duck Attack', openArcade];
   let b = null, bd = 1.7; for (const p of CREW) { if (p.boss || !p.g.parent || Math.abs(p.y - G.y) > .6) continue; const dx = p.x - G.x, dz = p.z - G.z, d = Math.hypot(dx, dz); if (d < bd && (-dx * Math.sin(G.yaw) - dz * Math.cos(G.yaw)) / d > .6) { bd = d; b = p; } } return b && (b.net ? ['Say hello to ' + b.net.name, () => { NET.ws?.send(JSON.stringify({ t: 'h', to: b.net.id })); toast('You', 'say hello to ' + b.net.name + '.'); }] : ['Say hello', () => talkTo(b)]);
 }
