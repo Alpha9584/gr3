@@ -9,7 +9,7 @@ function gunInit() {
   hand.position.set(0, -.012, .02); sleeve.position.set(.012, -.045, .2); sleeve.rotation.x = -.16; for (const m of [sleeve, hand]) m.userData.noAO = 1; v.add(gunMesh(), sleeve, hand); v.visible = false; scene.add(v);
   const c = document.createElement('canvas'); c.width = c.height = 64; const q = c.getContext('2d'), r = q.createRadialGradient(32, 32, 1, 32, 32, 31); r.addColorStop(0, '#fff'); r.addColorStop(.3, '#ffd36b'); r.addColorStop(1, 'rgba(255,120,20,0)'); q.fillStyle = r; q.fillRect(0, 0, 64, 64); GUN.fire = new THREE.CanvasTexture(c);
   for (let i = 0; i < 8; i++) { const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }, l = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, 1, 5).rotateX(HP), new THREE.MeshBasicMaterial({ color: '#ffe2a0', opacity: .7, ...add })), f = new THREE.Sprite(new THREE.SpriteMaterial({ map: GUN.fire, ...add })); for (const m of [l, f]) { m.visible = false; m.userData.noAO = 1; m.frustumCulled = false; scene.add(m); } GUN.shots.push({ l, f, t: 0 }); }
-  document.body.addEventListener('mousedown', e => { if (e.button === 0 && GUN.on && G.mode === 'play' && document.pointerLockElement) GUN.trigger = true; }); addEventListener('mouseup', () => GUN.trigger = false); addEventListener('blur', () => GUN.trigger = false);
+  document.body.addEventListener('mousedown', e => { if (e.button === 0 && GUN.on && !CHAT.on && G.mode === 'play' && document.pointerLockElement) GUN.trigger = true; }); addEventListener('mouseup', () => GUN.trigger = false); addEventListener('blur', () => GUN.trigger = false);
   if (TOUCH) {
     let at = null; const f = $('tfire'); f.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; at = [t.identifier, t.clientX, t.clientY]; GUN.trigger = true; }, { passive: false }); // the firing thumb can keep aiming
     f.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) if (at && t.identifier === at[0]) { G.look((t.clientX - at[1]) * 2.4, (t.clientY - at[2]) * 2.1); at = [t.identifier, t.clientX, t.clientY]; } }, { passive: false }); for (const n of ['touchend', 'touchcancel']) f.addEventListener(n, () => { GUN.trigger = false; at = null; });
@@ -17,6 +17,7 @@ function gunInit() {
   hearts();
 }
 function draw(on = !GUN.on) {
+  if (on && inGame()) { toast('No guns during a game', ''); return; }
   if (on && G.car) { toast('Hands on the wheel', 'Only passengers can shoot.'); return; }
   if (on === GUN.on) return; GUN.on = on; GUN.trigger = false; GUN.cool = .25; GUN.kick = 0; document.body.classList.toggle('armed', on); $('tgun').setAttribute('aria-pressed', on); if (AC && !G.mute) burst(1800, 3, .05, .12); hearts();
   if (on && !GUN.told) { GUN.told = 1; toast('Gun drawn', TOUCH ? 'The red button shoots, and you can aim with the same thumb. Four hits and a player is out.' : 'Click to shoot, G to put it away. Four hits and a player is out.'); }
@@ -32,7 +33,7 @@ function bulletRun(o, d, max) {
 const outOfIt = o => !o.s || o.s[5] === 3 || !o.s[5] || performance.now() - o.last > 4000;
 function aimedAt(o, d, max) { // the nearest player on the line of fire
   let best = null, bs = max; for (const q of NET.others.values()) {
-    if (outOfIt(q) || q.x === undefined) continue; const c = q.car || q.ride; if (c && c === G.ride?.car) continue;
+    if (outOfIt(q) || q.x === undefined || GM.g?.ph === 'play' && GM.g.p.some(p => p[0] === q.id)) continue; const c = q.car || q.ride; if (c && c === G.ride?.car) continue;
     const x = c ? c.x : q.x, z = c ? c.z : q.z, y = c ? c.y : q.y, R = c ? 1.15 : TOUCH ? .5 : .34, H = c ? 1.5 : q.s[5] === 4 ? 1.1 : 1.82, h = Math.hypot(d[0], d[2]) || 1e-6, s = ((x - o[0]) * d[0] + (z - o[2]) * d[2]) / (h * h); if (s < 0) continue;
     const off = Math.hypot(o[0] + d[0] * s - x, o[2] + d[2] * s - z); if (off > R) continue; const e = s - Math.sqrt(R * R - off * off) / h, yy = o[1] + d[1] * Math.max(0, e), y2 = o[1] + d[1] * s; if (Math.max(yy, y2) < y || Math.min(yy, y2) > y + H) continue; if (e < bs || e === bs && Math.random() < .5) { bs = Math.max(0, e); best = q; }
   } return [best, bs];
@@ -46,12 +47,12 @@ function flash(a, b, dust) { const s = GUN.shots.reduce((x, y) => x.t < y.t ? x 
 function bang(d) { if (!AC || G.mute) return; const v = 1 / (1 + d / 9); if (v < .02) return; burst(1500, .5, .13, .55 * v); burst(260, .7, .24, .8 * v, 'lowpass'); tone(170, 45, .12, .3 * v, 'triangle'); }
 /* messages from the others: a shot, and who was put out by whom */
 function gunGot(m) {
-  if (m.t === 'k') { const a = NET.others.get(m.id), by = NET.others.get(m.by); if (!a) return; a.shotAt = performance.now(); if (m.by === NET.id) { GUN.kills++; toast('You got ' + a.name, GUN.kills > 1 ? 'That makes ' + GUN.kills + '.' : 'Your first one today.'); sfx('good', .5); } else toast((by?.name || 'Someone') + ' got ' + a.name, ''); return; }
+  if (m.t === 'k') { const a = NET.others.get(m.id), by = NET.others.get(m.by); if (!a) return; a.shotAt = performance.now(); if (m.by === NET.id) { GUN.kills++; toast('You got ' + a.name, GUN.kills > 1 ? 'That makes ' + GUN.kills + '.' : 'Your first one today.'); sfx('good', .5); } else say('', (by?.name || 'Someone') + ' got ' + a.name + '.'); return; }
   const o = NET.others.get(m.id), p = m.p; if (!o || !Array.isArray(p)) return; o.gunAt = performance.now(); if (G.mode === 'title') return; const a = p.slice(0, 3), b = p.slice(3); flash(a, b, !m.to); bang(Math.hypot(a[0] - cam.position.x, a[1] - cam.position.y, a[2] - cam.position.z)); if (m.to === NET.id) hurt(o, a);
 }
 function hurt(o, a) {
-  if (G.mode !== 'play' || G.dead || FB.beat || GUN.safe > 0) return; GUN.hp--; GUN.heal = 10; hearts(); const e = $('ouch'), r = Math.atan2(-(a[0] - G.x), -(a[2] - G.z)) - G.yaw; e.style.setProperty('--a', -r + 'rad'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); if (AC && !G.mute) tone(210, 70, .18, .4, 'sine'); if (GUN.hp > 0) return;
-  leaveRide(true); if (G.car) leaveCar(true); Object.assign(G, { dead: .001, shotBy: o, keys: {}, joy: null, fall: G.yaw }); draw(false); useFn = null; $('use').classList.remove('on'); NET.ws?.send(JSON.stringify({ t: 'k', by: o.id })); sfx('step', 1);
+  if (inGame() || G.mode !== 'play' || G.dead || FB.beat || GUN.safe > 0) return; GUN.hp--; GUN.heal = 10; hearts(); const e = $('ouch'), r = Math.atan2(-(a[0] - G.x), -(a[2] - G.z)) - G.yaw; e.style.setProperty('--a', -r + 'rad'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); if (AC && !G.mute) tone(210, 70, .18, .4, 'sine'); if (GUN.hp > 0) return;
+  leaveRide(true); if (G.car) leaveCar(true); Object.assign(G, { dead: .001, shotBy: o, keys: {}, joy: null, fall: G.yaw }); draw(false); useFn = null; $('use').classList.remove('on'); NET.ws?.send(JSON.stringify({ t: 'k', by: o.id })); say('', o.name + ' got you.'); sfx('step', 1);
 }
 function guns(dt) {
   if (!GUN.view) return; const play = G.mode === 'play' && !G.dead && !FB.beat; for (const s of GUN.shots) if (s.t > 0 && (s.t -= dt) <= 0) s.l.visible = s.f.visible = false; GUN.cool -= dt; if (play) GUN.safe -= dt; if (GUN.mark > 0) GUN.mark -= dt; $('dot').classList.toggle('hit', GUN.mark > 0);

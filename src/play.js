@@ -6,9 +6,16 @@ function buildFleet() { // every parked Odoo car can be taken; it leaves its ins
   for (const v of INST.values()) if (/^car(Odoo|Rust)/.test(v.name)) v.a.forEach((a, i) => FLEET.push({ x: a[0], y: a[1], z: a[2], r: a[3], v: 0, steer: 0, set: v, i }));
 }
 const carAxis = c => [Math.cos(c.r), -Math.sin(c.r)];
-function carHits(x, z, r, y) { // how many points of the outline touch something
-  const c = Math.cos(r), s = -Math.sin(r); let n = 0; const L = G.car ? KIND[G.car.set.name].coll[0] / 2.24 : 1;
-  for (const a of [-1.95 * L, -.95 * L, 0, .95 * L, 1.95 * L]) for (const b of [-.66, .66]) { const px = x + c * a - s * b, pz = z + s * a + c * b, f = floorAt(px, pz, y + .1, .35), [rx, rz] = resolve(px, pz, y); if (f < y - .55 && inPoly(OUTM, px, pz) || Math.hypot(rx - px, rz - pz) > .015 || Math.hypot(px, pz) > 590) n++; }
+function carInside(x, z, r, y, L) { // how deep the car is in walls and trunks: two turned boxes overlap when they do so along all four of their axes
+  const c = Math.cos(r), s = -Math.sin(r), hl = 1.95 * L + .2, hb = .88, seen = new Set(); let sum = 0;
+  for (let i = Math.floor((x - 2.6) / 3); i <= Math.floor((x + 2.6) / 3); i++) for (let k = Math.floor((z - 2.6) / 3); k <= Math.floor((z + 2.6) / 3); k++) for (const b of GRID.get(i + ',' + k) || []) {
+    if (seen.has(b) || b.y0 > y + 1.4 || b.y1 < y + .42) continue; seen.add(b); const dx = b.cx - x, dz = b.cz - z, p = Math.abs(c * b.ux + s * b.uz), q = Math.abs(-c * b.uz + s * b.ux); // p, q: how the axes of the boxes lie to each other
+    const d = Math.min(hl + b.hw * p + b.hd * q - Math.abs(dx * c + dz * s), hb + b.hw * q + b.hd * p - Math.abs(-dx * s + dz * c), b.hw + hl * p + hb * q - Math.abs(dx * b.ux + dz * b.uz), b.hd + hl * q + hb * p - Math.abs(-dx * b.uz + dz * b.ux)); if (d > .01) sum += 1 + d * 20; }
+  return sum;
+}
+function carHits(x, z, r, y) { // more than 0: the car touches something. It counts more the deeper the car is, so that you can always back out
+  const c = Math.cos(r), s = -Math.sin(r); const L = G.car ? KIND[G.car.set.name].coll[0] / 2.24 : 1; let n = carInside(x, z, r, y, L);
+  for (const a of [-1.95 * L, -.95 * L, 0, .95 * L, 1.95 * L]) for (const b of [-.66, .66]) { const px = x + c * a - s * b, pz = z + s * a + c * b, f = floorAt(px, pz, y + .1, .35); if (f < y - .55 && inPoly(OUTM, px, pz) || Math.hypot(px, pz) > 590) n++; }
   for (const t of TR.c || []) { const dx = t.x - x, dz = t.z - z, u = dx * c + dz * s, w = -dx * s + dz * c; if (Math.abs(u) < 4.4 && Math.abs(w) < 1.9) n += 24.4 - Math.abs(u); } // counts more the deeper you are, so you can back out but not push through
   for (const p of CREW) if (!(p.boss && FB.off) && !p.net?.ride && !(p.outdoor && !p.way && G.rain) && Math.abs(p.y - y) < 1.2) { const dx = p.x - x, dz = p.z - z, u = dx * c + dz * s, w = -dx * s + dz * c; if (Math.abs(u) < 2.8 && Math.abs(w) < 1.35) n += 20; }
   return n;
@@ -28,10 +35,10 @@ function enterCar(c) {
   ownBody(c);
   freeCollider(c); c.g.traverse(m => m.castShadow = false); c.v = 0; c.u = 0; c.steer = 0; c.out = 0; c.marks = null; c.pitch ??= 0; G.car = c; document.body.classList.add('driving'); G.yaw = c.r - HP; G.pitch = -.12; G.amp = 0; G.shadow = null; sfx('door', .5);
   if (AC && !engine) { const o = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain(); o.type = 'sine'; o2.type = 'triangle'; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(master); o.start(); o2.start(); engine = { o, o2, g }; }
-  toast('Company car', TOUCH ? 'Left thumb drives. (P) is the handbrake, next to it is the horn.' : 'W A S D to drive, Space for the handbrake, F for the horn, E to get out.');
+  toast('Company car', TOUCH ? 'Left thumb drives. (P) is the handbrake, next to it is the horn.' : 'W A S D to drive, Space for the handbrake, H for the horn, E to get out.');
 }
 function besideCar(c) { // a free spot next to the car
-  const [ax, az] = carAxis(c); for (const [a, b] of [[.2, -1.35], [.2, 1.35], [-2.6, 0], [2.6, 0], [-1.5, -1.5], [-1.5, 1.5]]) { const x = c.x + ax * a - az * b, z = c.z + az * a + ax * b, [rx, rz] = resolve(x, z, c.y), f = floorAt(x, z, c.y + .2); if (Math.hypot(rx - x, rz - z) < .05 && Math.abs(f - c.y) < .5) return [x, z, f]; } return null;
+  const [ax, az] = carAxis(c); for (const [a, b] of [[.2, -1.35], [.2, 1.35], [-2.6, 0], [2.6, 0], [-1.5, -1.5], [-1.5, 1.5], [1.5, -1.5], [1.5, 1.5], [-3.2, 0], [3.2, 0], [0, -2.4], [0, 2.4], [-2.5, -2.2], [2.5, 2.2]]) { const x = c.x + ax * a - az * b, z = c.z + az * a + ax * b, [rx, rz] = resolve(x, z, c.y), f = floorAt(x, z, c.y + .2); if (Math.hypot(rx - x, rz - z) < .05 && Math.abs(f - c.y) < .5) return [x, z, f]; } return null;
 }
 function leaveCar(force) {
   const c = G.car; if (!c) return true; if (!force && Math.abs(c.v) > 1.5) return false; 
@@ -44,15 +51,15 @@ function drive(dt) { const n = Math.max(1, Math.ceil(Math.hypot(G.car.v, G.car.u
 function driveStep(dt) {
   const c = G.car, k = G.keys; let go = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), st = (k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0); if (G.joy) { go = -G.joy[1]; st = -G.joy[0]; }
   const hb = !!k.Space, brake = go * c.v < 0; if (hb) { go *= .75; c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), (Math.abs(c.u) > 2 ? 2 : 9) * dt); } /* the handbrake locks the rear wheels */ c.v += go * (brake ? 20 : go > 0 ? 9.5 * (1 - (c.v / TOP) ** 2) + .4 : 5) * dt; if (!go) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 2.2 * dt); const R = Math.hypot(c.x, c.z), [hx, hz] = carAxis(c), edge = (c.x * hx + c.z * hz) * c.v > 0 ? Math.sqrt(26 * Math.max(.5, 584 - R)) : TOP; c.v = Math.max(-Math.min(9, edge), Math.min(TOP, edge, c.v)); /* slows before the end of the map */ c.steer += (st - c.steer) * Math.min(1, dt * 6);
-  const K = KIND[c.set.name], wb = K.ax[0] - K.ax[1], grip = Math.atan((15 + Math.abs(c.v) * .35) * wb / Math.max(1, c.v * c.v)), ang = c.steer * Math.min(.58, grip); /* the faster you go, the less the wheels turn */ const dr = c.v * Math.tan(ang) / wb * dt * (hb && c.v > 4 ? 1.35 : 1), r = c.r + dr, [ax, az] = [Math.cos(r), -Math.sin(r)];
+  const K = KIND[c.set.name], wb = K.ax[0] - K.ax[1], grip = Math.atan((15 + Math.abs(c.v) * .35) * wb / Math.max(1, c.v * c.v)), ang = c.steer * Math.min(.58, grip); /* the faster you go, the less the wheels turn */ const dr = c.v * Math.tan(ang) / wb * dt * (hb && c.v > 4 ? 1.35 : 1), [ax, az] = [Math.cos(c.r + dr), -Math.sin(c.r + dr)]; let r = c.r + dr;
   // the car turns, but its movement lags behind: what is left over is sideways slide (u, to the right), which the tyres rub off
   { const v = c.v, s = Math.abs(c.u); c.v = v * Math.cos(dr) - c.u * Math.sin(dr); c.u = v * Math.sin(dr) + c.u * Math.cos(dr); const hold = (hb ? .9 : 6.5 + 20 / (1 + Math.abs(v))) + (s > Math.abs(v) ? 6 : 0), was = Math.abs(c.u); c.u *= Math.exp(-hold * dt); if (go > 0 && c.v > 0) c.v += (was - Math.abs(c.u)) * .7 * Math.min(1, was / Math.max(1, c.v)); /* with your foot down, the tyres turn half the slide back into speed */ if (Math.abs(c.u) < .02) c.u = 0; c.hb = hb; }
   const x = c.x + (ax * c.v - az * c.u) * dt, z = c.z + (az * c.v + ax * c.u) * dt;
-  if (c.v || c.u) { const now = carHits(c.x, c.z, c.r, c.y), nx = carHits(x, z, r, c.y); c.out = (c.out || 0) + Math.abs(c.v) * dt; if (nx > now && !(now && nx < 9 && c.out < 3)) { if (Math.abs(c.v) > 2.5) sfx('step', .9); if (Math.hypot(c.v, c.u) > .7) cecile(); c.v *= -.15; c.u *= -.15; if (Math.abs(c.v) < .25) c.v = 0; } else { c.x = x; c.z = z; c.r = r; } }
+  if (c.v || c.u) { const now = carHits(c.x, c.z, c.r, c.y); let nx = carHits(x, z, r, c.y); if (nx > now && now) { const s = carHits(x, z, c.r, c.y); if (s <= now) { nx = s; r = c.r; } } /* no room to turn: then straight */ c.out = (c.out || 0) + Math.abs(c.v) * dt; if (nx > now && !(now && nx < 9 && c.out < 3)) { if (Math.abs(c.v) > 2.5) sfx('step', .9); if (Math.hypot(c.v, c.u) > .7) cecile(); c.v *= -.15; c.u *= -.15; if (Math.abs(c.v) < .25) c.v = 0; } else { c.x = x; c.z = z; c.r = r; } }
   const [fx, fz] = carAxis(c), F = floorAt(c.x + fx * 1.3, c.z + fz * 1.3, c.y + .2), B = floorAt(c.x - fx * 1.3, c.z - fz * 1.3, c.y + .2); if (F > -9 && B > -9) { c.y += ((F + B) / 2 - c.y) * Math.min(1, dt * (10 + Math.abs(c.v))); c.pitch += (Math.atan((F - B) / 2.6) - c.pitch) * Math.min(1, dt * 8); }
   c.lift = (c.lift || 0) + ((nearRoad(c.x, c.z, -.3) ? .05 : 0) - (c.lift || 0)) * Math.min(1, dt * 12); c.g.position.set(c.x, c.y + c.lift, c.z); c.g.rotation.set(0, c.r, c.pitch, 'YXZ'); c.roll = (c.roll || 0) - 6 * Math.tanh(c.v / 6) * dt / K.wr; /* shown slower at speed, or the spokes seem to run backwards */ if (!hb) c.rear = (c.rear || 0) - 6 * Math.tanh(c.v / 6) * dt / K.wr; for (const w of c.wheels) { w.sp.rotation.z = w.front ? c.roll : c.rear || 0; if (w.front) w.w.rotation.y = ang; } Object.assign(G, { x: c.x, z: c.z, y: c.y, eye: c.y, vy: 0, ground: true, swim: false });
   if (Math.abs(c.v) > .6) { let e = c.r - .55 * Math.atan2(c.u, Math.abs(c.v)) * Math.sign(c.v) - HP - G.yaw; /* look partly where the car is sliding */ e = Math.atan2(Math.sin(e), Math.cos(e)); G.yaw += e * Math.min(1, dt * 2.2); }
-  if (k.KeyF && !c.horn && AC && !G.mute) { tone(415, 412, .35, .12, 'sawtooth'); tone(523, 520, .35, .1, 'sawtooth'); } c.horn = !!k.KeyF;
+  const honk = !!(k.KeyH || k.KeyF); if (honk && !c.horn && AC && !G.mute) { tone(415, 412, .35, .12, 'sawtooth'); tone(523, 520, .35, .1, 'sawtooth'); } c.horn = honk;
   if (engine) { const s = Math.abs(c.v); engine.g.gain.value = G.mute ? 0 : .012 + s * .004; engine.o.frequency.value = 95 + s * 34; engine.o2.frequency.value = 190 + s * 51; }
 }
 /* tyre marks, smoke and noise when the tyres slide */
@@ -91,7 +98,7 @@ function talkTo(p) {
 }
 function extraUse() { // called when nothing more important is in reach
   { const r = rideUse(); if (r) return r; }
-  if (G.y < 2 && G.y > -1) { const c = FLEET.filter(c => !c.by).map(c => [Math.hypot(c.x - G.x, c.z - G.z), c]).sort((a, b) => a[0] - b[0])[0]; if (c && c[0] < 2.6 && Math.abs(c[1].y - G.y) < 1) return [c[1].set.name === 'carRust' ? 'Drive the old BMW' : 'Drive the car', () => enterCar(c[1])]; }
+  if (G.y < 2 && G.y > -1 && !playing('boss')) { const c = FLEET.filter(c => !c.by).map(c => [Math.hypot(c.x - G.x, c.z - G.z), c]).sort((a, b) => a[0] - b[0])[0]; if (c && c[0] < 2.6 && Math.abs(c[1].y - G.y) < 1) return [c[1].set.name === 'carRust' ? 'Drive the old BMW' : 'Drive the car', () => enterCar(c[1])]; }
   if (G.room?.n === 'Game room') for (const v of INST.values()) if (v.name === 'arcade') for (const a of v.a) if (Math.hypot(a[0] - G.x, a[2] - G.z) < 1.35) return ['Play Duck Attack', openArcade];
   let b = null, bd = 1.7; for (const p of CREW) { if (p.boss || !p.g.parent || Math.abs(p.y - G.y) > .6) continue; const dx = p.x - G.x, dz = p.z - G.z, d = Math.hypot(dx, dz); if (d < bd && (-dx * Math.sin(G.yaw) - dz * Math.cos(G.yaw)) / d > .6) { bd = d; b = p; } } return b && (b.net ? ['Say hello to ' + b.net.name, () => { NET.ws?.send(JSON.stringify({ t: 'h', to: b.net.id })); toast('You', 'say hello to ' + b.net.name + '.'); }] : ['Say hello', () => talkTo(b)]);
 }

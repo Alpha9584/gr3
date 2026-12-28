@@ -19,10 +19,11 @@ Open `index.html` in Chrome (tested). Other recent browsers with WebGL 2 should 
 - `src/folk.js`: Youssef, Wajih, Hamza, Mark, the swimmer, the man in the kitchen, Cécile, MAO the duck man, and the rusty car
 - `src/boss.js`: Fabien. How he finds his way, what he can see, and the chase
 - `src/online.js`: other players, riding along in their cars
-- `src/chat.js`: text chat (Enter)
 - `src/report.js`: Ctrl + H saves a picture with your marks and text as a PNG in the download folder. `python3 tools/report.py` prints the place and the marked objects
 - `src/save.js`: keeps your day (tasks, ducks, place, time) in the browser, so that a refresh does not reset it
 - `src/guns.js`: guns, for players only
+- `src/chat.js`: chat, scoreboard, the "What's new" screen (change `NEWS` to show it again)
+- `src/games.js`: duck hunt race, Fabien mode, car race. `src/referee.js` holds the rules and also runs on the server, `src/gamedata.js` the duck places and the lap
 - `server/worker.js`, `wrangler.jsonc`: the online part, for Cloudflare
 - `src/game.js`: movement, light, sound, map, tasks
 
