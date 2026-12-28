@@ -13,11 +13,12 @@ function netGot(m) {
   else if (m.t === '+') { netJoin(m.id, m.n); toast(cleanName(m.n) + ' is here', 'Go and meet them.'); netLabel(); }
   else if (m.t === '-') { netGone(m.id); netLabel(); }
   else if (m.t === 'h') { const o = NET.others.get(m.id); if (o) toast(o.name, 'says hello to you!'); }
+  else if (m.t === 'c') chatGot(m);
   else if (m.t === 'b' || m.t === 'k') gunGot(m);
   else if (m.t === 's') { const o = NET.others.get(m.id); if (!o || !Array.isArray(m.s)) return; if (m.s[5] === 3 && o.s && o.s[5] !== 3 && !(performance.now() - o.shotAt < 6000)) toast(o.name + ' is fired!', 'Fabien caught them.'); o.s = m.s; o.last = performance.now(); if (m.f) o.f = m.f; }
 }
 function netJoin(id, n) { if (id === NET.id || NET.others.has(id)) return; NET.others.set(id, { id, name: cleanName(n) || 'Guest', s: null, f: null, last: 0, car: null }); }
-function netGone(id) { const o = NET.others.get(id); if (!o) return; if (o.p) { scene.remove(o.p.g); CREW.splice(CREW.indexOf(o.p), 1); } gunGone(o); if (o.carTag) scene.remove(o.carTag); if (o.car) parkCar(o.car); NET.others.delete(id); }
+function netGone(id) { const o = NET.others.get(id); if (!o) return; bubbleOff(o); if (o.p) { scene.remove(o.p.g); CREW.splice(CREW.indexOf(o.p), 1); } gunGone(o); if (o.carTag) scene.remove(o.carTag); if (o.car) parkCar(o.car); NET.others.delete(id); }
 function netLabel() { const e = $('online'), n = [...NET.others.values()].map(o => o.name); e.textContent = !NET.open ? '' : n.length ? 'Online with ' + n.slice(0, 4).join(', ') + (n.length > 4 ? ' and ' + (n.length - 4) + ' more' : '') : 'Online. Nobody else is here yet.'; }
 const r2 = v => Math.round(v * 100) / 100;
 function netSend(now) { // eight times a second while something changes, otherwise a sign of life
@@ -37,7 +38,7 @@ function others(dt) {
     const k = car ? 9 : 8, ahead = car ? Math.min(.35, (performance.now() - o.last) / 1000) * s[8] : 0; /* between two messages the car keeps rolling */ o.x = ease(o.x, s[0] + Math.cos(s[7]) * ahead, k); o.y = ease(o.y, s[1], k); o.z = ease(o.z, s[2] - Math.sin(s[7]) * ahead, k); o.ry = turn(o.ry, s[3], 10); o.v = car ? s[8] : s[4];
     if (car) { const c = car; Object.assign(c, { x: o.x, y: o.y, z: o.z, r: turn(c.r, s[7], 9), v: s[8], steer: s[9] }); c.g.position.set(c.x, c.y, c.z); c.g.rotation.set(0, c.r, 0); c.roll = (c.roll || 0) - 6 * Math.tanh(c.v / 6) * dt / .345; for (const w of c.wheels) { w.sp.rotation.z = c.roll; if (w.front) w.w.rotation.y = c.steer * .4 / (1 + Math.abs(c.v) * .06); } }
     if (!o.p) { const K = Object.keys(PEEPS).filter(k => !SPECIAL.test(k)); o.p = person(K[o.id % K.length], 'walk', o.x, o.y, o.z, o.ry, true, { net: o }); o.p.g.add(o.tag = nameTag(o.name, '#0f6f64')); }
-    const fell = s[5] === 3 && performance.now() - o.shotAt < 2600 ? Math.min(1, (performance.now() - o.shotAt) / 500) : 0; o.p.hide = !!car || !!ride || s[5] === 3 && !fell; puppet(o.p, dt, o.x, o.y, o.z, o.ry, o.v); tagSize(o.tag, o.p); o.p.g.rotation.order = 'YXZ'; o.p.g.rotation.x = -1.5 * fell * fell; o.p.g.position.y += .12 * fell; armed(o, dt);
+    const fell = s[5] === 3 && performance.now() - o.shotAt < 2600 ? Math.min(1, (performance.now() - o.shotAt) / 500) : 0; o.p.hide = !!car || !!ride || s[5] === 3 && !fell; puppet(o.p, dt, o.x, o.y, o.z, o.ry, o.v); tagSize(o.tag, o.p); bubble(o); o.p.g.rotation.order = 'YXZ'; o.p.g.rotation.x = -1.5 * fell * fell; o.p.g.position.y += .12 * fell; armed(o, dt);
     // people in a car are not drawn, so their names float above it
     const inn = car || ride; if (inn && !o.carTag) { o.carTag = o.tag.clone(); scene.add(o.carTag); } if (o.carTag) { o.carTag.visible = !!inn && s[5] !== 3 && inn !== G.car; if (inn) { const n = car ? 0 : 1 + riders(inn).indexOf(o); tagSize(o.carTag, inn); o.carTag.position.set(inn.x, inn.y + 1.75 + (n + .5) * o.carTag.scale.y * 1.15, inn.z); } }
   }

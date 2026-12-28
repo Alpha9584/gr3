@@ -1,5 +1,6 @@
 // Cloudflare Worker: serves the game and passes messages between the people playing it. Nothing is stored.
 const clean = s => String(s || '').replace(/[^\p{L}\p{N} ._'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Guest';
+const text = s => String(s || '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\p{M}{4,}/gu, '').replace(/\s+/g, ' ').trim().slice(0, 120);
 const nums = (a, n) => Array.isArray(a) && a.length === n && a.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e5);
 const MAX = 40, PER_SECOND = 20;
 
@@ -30,6 +31,7 @@ export class Room {
     if (m?.t === 's' && (nums(m.s, 11) || nums(m.s, 10))) this.all({ t: 's', id: me.id, s: m.s, ...(nums(m.f, 8) ? { f: m.f } : {}) }, ws);
     else if (m?.t === 'b' && nums(m.p, 6) && Number.isInteger(m.to)) { if (now - (r.b || 0) < 200) return; r.b = now; this.all({ t: 'b', id: me.id, p: m.p, to: m.to }, ws); } // a shot: from, to, and who it hit
     else if (m?.t === 'k' && Number.isInteger(m.by)) this.all({ t: 'k', id: me.id, by: m.by }, ws); // "I was shot by"
+    else if (m?.t === 'c' && typeof m.x === 'string') { const x = text(m.x); if (!x || now - (r.c || 0) < 700) return; r.c = now; this.all({ t: 'c', id: me.id, x }, ws); } // a line of chat, passed on and forgotten
     else if (m?.t === 'h') for (const w of this.state.getWebSockets()) if (w.deserializeAttachment()?.id === m.to) w.send(JSON.stringify({ t: 'h', id: me.id }));
   }
   leave(ws) { const me = ws.deserializeAttachment(); if (!me) return; ws.serializeAttachment(null); this.all({ t: '-', id: me.id }, ws); }

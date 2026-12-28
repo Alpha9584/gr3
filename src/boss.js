@@ -5,7 +5,7 @@ const AI = 'AI AI AI AI AI AI', SHOUTS = ['Go back to work!', AI, 'Hey! Go back 
 
 /* ---------- where a person can walk: spread out from the entrance with the game's own collisions, a little per frame ---------- */
 const NAV = { X: [], Y: [], Z: [], E: [], cell: new Map(), i: 0, st: .25, done: false };
-function asBody(x, y, z, fn) { const k = [G.x, G.y, G.z, G.vy, G.ground]; G.x = x; G.y = y; G.z = z; G.vy = 0; G.ground = true; const r = fn(); [G.x, G.y, G.z, G.vy, G.ground] = k; return r; }
+function asBody(x, y, z, fn) { const k = [G.x, G.y, G.z, G.vy, G.ground, G.low]; G.x = x; G.y = y; G.z = z; G.vy = 0; G.ground = true; G.low = 0; const r = fn(); [G.x, G.y, G.z, G.vy, G.ground, G.low] = k; return r; }
 const cellKey = (i, k) => (i + 1000) * 4000 + k + 1000;
 function navNode(i, k, y, make) { // a step and the floor under it are different places
   const q = cellKey(i, k), l = NAV.cell.get(q), tol = make ? .16 : .45; let b = -1, bd = tol; if (l) for (const n of l) { const d = Math.abs(NAV.Y[n] - y); if (d < bd) { bd = d; b = n; } } if (b >= 0 || !make) return b; const n = NAV.X.length; NAV.X.push(i * NAV.st); NAV.Z.push(k * NAV.st); NAV.Y.push(y); NAV.E.push(-1, -1, -1, -1); l ? l.push(n) : NAV.cell.set(q, [n]); return n; }
@@ -102,7 +102,7 @@ function laugh() { // without any voice on the device MAO at least laughs
   if (!AC) return; for (let i = 0; i < 6; i++) { const t = AC.currentTime + i * .19, o = AC.createOscillator(), g = AC.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(210 - i * 13, t); o.frequency.exponentialRampToValueAtTime(140 - i * 9, t + .13); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.5, t + .025); g.gain.exponentialRampToValueAtTime(.001, t + .15); for (const [f, q] of [[560, 6], [1750, 9]]) { const b = AC.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; o.connect(b).connect(g); } g.connect(master); o.start(t); o.stop(t + .17); }
 }
 function boss(dt) {
-  if (!FB.p) return; navGrow(G.mode === 'title' ? 6 : 3); const mine = bossHost() === NET.id;
+  if (!FB.p) return; navGrow(G.mode === 'title' ? 4 : .6); const mine = bossHost() === NET.id;
   if (G.mode === 'play' && !G.dead && !FB.off && G.grace > 0) { G.grace -= dt; if (G.grace <= 0) toast('Fabien is looking for you', TOUCH ? 'Get out of his sight and hide. The down arrow makes you crouch.' : 'Get out of his sight and hide. Hold C to crouch.'); }
   if (FB.beat) beating(dt); else if (mine) { if (G.mode === 'play' && !G.dead) bossThink(dt); else FB.sp = 0; }
   else { const f = NET.others.get(bossHost())?.f; if (f) { const k = Math.min(1, dt * 8); if (Math.hypot(f[0] - FB.x, f[2] - FB.z) > 6) [FB.x, FB.y, FB.z] = f; FB.x += (f[0] - FB.x) * k; FB.y += (f[1] - FB.y) * k; FB.z += (f[2] - FB.z) * k; FB.ry += Math.atan2(Math.sin(f[3] - FB.ry), Math.cos(f[3] - FB.ry)) * k; FB.sp = f[4]; FB.t = f[5]; FB.see = f[6] === 1; FB.know = f[6] ? {} : null; if (f[7] > FB.shout || f[7] < FB.shout - 50) FB.shout = f[7]; FB.path = null; } }
