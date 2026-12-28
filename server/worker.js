@@ -27,7 +27,9 @@ export class Room {
       if (m?.t !== 'j') return; const others = this.state.getWebSockets().map(w => w.deserializeAttachment()).filter(Boolean), id = others.reduce((a, o) => Math.max(a, o.id), 0) + 1, n = clean(m.n);
       ws.serializeAttachment({ id, n }); ws.send(JSON.stringify({ t: 'w', id, p: others })); this.all({ t: '+', id, n }, ws); return;
     }
-    if (m?.t === 's' && nums(m.s, 10)) this.all({ t: 's', id: me.id, s: m.s, ...(nums(m.f, 8) ? { f: m.f } : {}) }, ws);
+    if (m?.t === 's' && (nums(m.s, 11) || nums(m.s, 10))) this.all({ t: 's', id: me.id, s: m.s, ...(nums(m.f, 8) ? { f: m.f } : {}) }, ws);
+    else if (m?.t === 'b' && nums(m.p, 6) && Number.isInteger(m.to)) { if (now - (r.b || 0) < 200) return; r.b = now; this.all({ t: 'b', id: me.id, p: m.p, to: m.to }, ws); } // a shot: from, to, and who it hit
+    else if (m?.t === 'k' && Number.isInteger(m.by)) this.all({ t: 'k', id: me.id, by: m.by }, ws); // "I was shot by"
     else if (m?.t === 'h') for (const w of this.state.getWebSockets()) if (w.deserializeAttachment()?.id === m.to) w.send(JSON.stringify({ t: 'h', id: me.id }));
   }
   leave(ws) { const me = ws.deserializeAttachment(); if (!me) return; ws.serializeAttachment(null); this.all({ t: '-', id: me.id }, ws); }

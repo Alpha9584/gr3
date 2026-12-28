@@ -12,7 +12,8 @@ Open `index.html` in Chrome (tested). Other recent browsers with WebGL 2 should 
 - `src/play.js`: driving, talking, the Duck Attack arcade game
 - `src/folk.js`: Youssef, Wajih, Hamza, Mark, the swimmer, the man in the kitchen, Cécile, MAO the duck man, and the rusty car
 - `src/boss.js`: Fabien. How he finds his way, what he can see, and the chase
-- `src/online.js`: other players
+- `src/online.js`: other players, riding along in their cars
+- `src/guns.js`: guns, for players only
 - `server/worker.js`, `wrangler.jsonc`: the online part, for Cloudflare
 - `src/game.js`: movement, light, sound, map, tasks
 

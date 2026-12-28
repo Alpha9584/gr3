@@ -207,6 +207,7 @@ function buildFloors() {
 }
 
 /* ---------- roofs ---------- */
+const GABLEDOOR = { B1: { x: [844, 856], y: 565, h: [6.4, 8.52] }, S0: { x: [844, 856], y: 565, h: [6.4, 8.52] } }; // the loft door goes through two gables
 function buildRoofs() {
   for (const r of ROOFS) {
     let [nw, ne, se, sw] = PM(r.q); // run along the ridge: e0a->e0b is eave side 0, e1a->e1b is eave side 1
@@ -231,7 +232,12 @@ function buildRoofs() {
     cyl('zinc', .09, .09, al + .3, (ra[0] + rb[0]) / 2, r.ridge + .14, (ra[1] + rb[1]) / 2, 10, -Math.atan2(un[1], un[0]), 0, Math.PI / 2);
     for (const [A, B, C, s] of [[a0, a1, ra, 0], [b0, b1, rb, 1]]) { // gables, limewashed on both sides plus indoor face
       const y = Math.min(r.eave, 5.7) - (r.id === 'B' || r.id === 'S' ? 0 : .0), lo = r.id === 'B' ? 6.2 : r.id === 'D' ? 4 : y - .05, p = (q, h, k) => V3(q[0] - un[0] * k * (s ? 1 : -1), h, q[1] - un[1] * k * (s ? 1 : -1));
-      for (const [k, m, fl] of [[0, 'e', s], [.36, 'i', !s]]) { const g = [p(A, lo, k), p(B, lo, k), p(B, r.eave, k), p(A, r.eave, k)], t3 = [p(A, r.eave, k), p(B, r.eave, k), p(C, r.ridge, k), p(C, r.ridge, k)]; const w = (s ? 1 : -1) * (m === 'e' ? 1 : -1), q0 = g[1].clone().sub(g[0]).cross(g[3].clone().sub(g[0])), f = (q0.x * un[0] + q0.z * un[1]) * w < 0; for (const q of [g, t3]) f ? quad(m, q[1], q[0], q[3], q[2]) : quad(m, ...q); }
+      for (const [k, m, fl] of [[0, 'e', s], [.36, 'i', !s]]) { const g = [p(A, lo, k), p(B, lo, k), p(B, r.eave, k), p(A, r.eave, k)], t3 = [p(A, r.eave, k), p(B, r.eave, k), p(C, r.ridge, k), p(C, r.ridge, k)]; const way = GABLEDOOR[r.id + s]; const w = (s ? 1 : -1) * (m === 'e' ? 1 : -1), q0 = g[1].clone().sub(g[0]).cross(g[3].clone().sub(g[0])), f = (q0.x * un[0] + q0.z * un[1]) * w < 0; const parts = !way ? [g, t3] : (() => { // leave the doorway to the loft open
+          const [d0, d1] = way.x.map(x => { const q = P(x, way.y); return ((q[0] - A[0]) * (B[0] - A[0]) + (q[1] - A[1]) * (B[1] - A[1])) / ((B[0] - A[0]) ** 2 + (B[1] - A[1]) ** 2); }), at2 = (u, h) => p([A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u], h, k), top = u => r.eave + (r.ridge - r.eave) * (1 - Math.abs(2 * u - 1)), cuts = [0, d0, d1, .5, 1].sort((x, y) => x - y), out = [];
+          for (let i = 0; i < 4; i++) { const u = cuts[i], v = cuts[i + 1], col = (y0, y1, y2) => out.push([at2(u, y0), at2(v, y0), at2(v, y2), at2(u, y1)]); if (u >= d0 - 1e-6 && v <= d1 + 1e-6) { col(lo, way.h[0], way.h[0]); col(way.h[1], top(u), top(v)); } else col(lo, top(u), top(v)); }
+          if (k) for (const [m, n, h0, h1] of [[d0, d0, 0, 1], [d1, d1, 0, 1], [d0, d1, 1, 1]]) { const b2 = (u, h, q) => p([A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u], way.h[h], q), z = m === n ? [b2(m, h0, 0), b2(m, h0, k), b2(m, h1, k), b2(m, h1, 0)] : [b2(m, 1, 0), b2(n, 1, 0), b2(n, 1, k), b2(m, 1, k)]; quad('i', ...z); quad('i', z[1], z[0], z[3], z[2]); } // the thickness of the wall
+          return out; })();
+        for (const q of parts) f ? quad(m, q[1], q[0], q[3], q[2]) : quad(m, ...q); }
     }
     if (r.id === 'D' || r.id === 'B') { // visible attic: white lining, tie beams and rafters
       const fl = r.id === 'D' ? 4.1 : 6.4, H = r.id === 'D' ? 3.1 : 4.2, cu = (fl + H - r.eave) / (r.ridge - r.eave), low = .02;

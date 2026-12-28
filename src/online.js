@@ -13,15 +13,16 @@ function netGot(m) {
   else if (m.t === '+') { netJoin(m.id, m.n); toast(cleanName(m.n) + ' is here', 'Go and meet them.'); netLabel(); }
   else if (m.t === '-') { netGone(m.id); netLabel(); }
   else if (m.t === 'h') { const o = NET.others.get(m.id); if (o) toast(o.name, 'says hello to you!'); }
-  else if (m.t === 's') { const o = NET.others.get(m.id); if (!o || !Array.isArray(m.s)) return; if (m.s[5] === 3 && o.s && o.s[5] !== 3) toast(o.name + ' is fired!', 'Fabien caught them.'); o.s = m.s; o.last = performance.now(); if (m.f) o.f = m.f; }
+  else if (m.t === 'b' || m.t === 'k') gunGot(m);
+  else if (m.t === 's') { const o = NET.others.get(m.id); if (!o || !Array.isArray(m.s)) return; if (m.s[5] === 3 && o.s && o.s[5] !== 3 && !(performance.now() - o.shotAt < 6000)) toast(o.name + ' is fired!', 'Fabien caught them.'); o.s = m.s; o.last = performance.now(); if (m.f) o.f = m.f; }
 }
 function netJoin(id, n) { if (id === NET.id || NET.others.has(id)) return; NET.others.set(id, { id, name: cleanName(n) || 'Guest', s: null, f: null, last: 0, car: null }); }
-function netGone(id) { const o = NET.others.get(id); if (!o) return; if (o.p) { scene.remove(o.p.g); CREW.splice(CREW.indexOf(o.p), 1); } if (o.car) parkCar(o.car); NET.others.delete(id); }
+function netGone(id) { const o = NET.others.get(id); if (!o) return; if (o.p) { scene.remove(o.p.g); CREW.splice(CREW.indexOf(o.p), 1); } gunGone(o); if (o.carTag) scene.remove(o.carTag); if (o.car) parkCar(o.car); NET.others.delete(id); }
 function netLabel() { const e = $('online'), n = [...NET.others.values()].map(o => o.name); e.textContent = !NET.open ? '' : n.length ? 'Online with ' + n.slice(0, 4).join(', ') + (n.length > 4 ? ' and ' + (n.length - 4) + ' more' : '') : 'Online. Nobody else is here yet.'; }
 const r2 = v => Math.round(v * 100) / 100;
 function netSend(now) { // eight times a second while something changes, otherwise a sign of life
   if (!NET.id || NET.ws?.readyState !== 1 || now - NET.t < 125) return; const c = G.car, host = bossHost() === NET.id && G.mode === 'play', md = G.mode === 'fired' || G.dead ? 3 : G.mode !== 'play' ? 0 : FB.off || G.grace > 0 ? 2 : G.low > .5 && !c ? 4 : 1;
-  const s = [r2(G.x), r2(G.y), r2(G.z), r2(G.yaw + Math.PI), r2(Math.hypot(G.sx || 0, G.sz || 0)), md, c ? FLEET.indexOf(c) : -1, ...(c ? [r2(c.r), r2(c.v), r2(c.steer)] : [0, 0, 0])], f = host ? [r2(FB.x), r2(FB.y), r2(FB.z), r2(FB.ry), r2(FB.sp), FB.t ?? -1, FB.see ? 1 : FB.know ? 2 : 0, FB.shout] : undefined;
+  const s = [r2(G.x), r2(G.y), r2(G.z), r2(G.yaw + Math.PI), r2(Math.hypot(G.sx || 0, G.sz || 0)), md, c ? FLEET.indexOf(c) : G.ride ? -2 - FLEET.indexOf(G.ride.car) : -1, ...(c ? [r2(c.r), r2(c.v), r2(c.steer)] : [0, 0, 0]), GUN.on ? r2(G.pitch) : 9], f = host ? [r2(FB.x), r2(FB.y), r2(FB.z), r2(FB.ry), r2(FB.sp), FB.t ?? -1, FB.see ? 1 : FB.know ? 2 : 0, FB.shout] : undefined;
   const k = JSON.stringify([s, f]); if (k === NET.seen && now - NET.t < 1500) return; NET.seen = k; NET.t = now; NET.ws.send(JSON.stringify({ t: 's', s, f }));
 }
 /* a car somebody else is driving */
@@ -32,9 +33,32 @@ function others(dt) {
     if (o.car && o.car !== car) { parkCar(o.car); o.car = null; }
     if (car && !o.car) { if (G.car === car) { if (o.id > NET.id) continue; leaveCar(true); toast('Taken', o.name + ' was in that car first.'); } ownBody(car); freeCollider(car); car.by = o.id; o.car = car; }
     if (o.x === undefined || Math.hypot(s[0] - o.x, s[2] - o.z) > 9) [o.x, o.y, o.z, o.ry] = s;
-    const k = car ? 9 : 8; o.x = ease(o.x, s[0], k); o.y = ease(o.y, s[1], k); o.z = ease(o.z, s[2], k); o.ry = turn(o.ry, s[3], 10); o.v = car ? s[8] : s[4];
+    const ride = s[6] <= -2 ? FLEET[-2 - s[6]] : null; if (ride !== (o.ride || null)) { if (ride && ride === G.car) toast(o.name + ' got in', 'You have a passenger.'); o.ride = ride; }
+    const k = car ? 9 : 8, ahead = car ? Math.min(.35, (performance.now() - o.last) / 1000) * s[8] : 0; /* between two messages the car keeps rolling */ o.x = ease(o.x, s[0] + Math.cos(s[7]) * ahead, k); o.y = ease(o.y, s[1], k); o.z = ease(o.z, s[2] - Math.sin(s[7]) * ahead, k); o.ry = turn(o.ry, s[3], 10); o.v = car ? s[8] : s[4];
     if (car) { const c = car; Object.assign(c, { x: o.x, y: o.y, z: o.z, r: turn(c.r, s[7], 9), v: s[8], steer: s[9] }); c.g.position.set(c.x, c.y, c.z); c.g.rotation.set(0, c.r, 0); c.roll = (c.roll || 0) - 6 * Math.tanh(c.v / 6) * dt / .345; for (const w of c.wheels) { w.sp.rotation.z = c.roll; if (w.front) w.w.rotation.y = c.steer * .4 / (1 + Math.abs(c.v) * .06); } }
     if (!o.p) { const K = Object.keys(PEEPS).filter(k => !SPECIAL.test(k)); o.p = person(K[o.id % K.length], 'walk', o.x, o.y, o.z, o.ry, true, { net: o }); o.p.g.add(o.tag = nameTag(o.name, '#0f6f64')); }
-    o.p.hide = !!car || s[5] === 3; puppet(o.p, dt, o.x, o.y, o.z, o.ry, o.v); tagSize(o.tag, o.p);
+    const fell = s[5] === 3 && performance.now() - o.shotAt < 2600 ? Math.min(1, (performance.now() - o.shotAt) / 500) : 0; o.p.hide = !!car || !!ride || s[5] === 3 && !fell; puppet(o.p, dt, o.x, o.y, o.z, o.ry, o.v); tagSize(o.tag, o.p); o.p.g.rotation.order = 'YXZ'; o.p.g.rotation.x = -1.5 * fell * fell; o.p.g.position.y += .12 * fell; armed(o, dt);
+    // people in a car are not drawn, so their names float above it
+    const inn = car || ride; if (inn && !o.carTag) { o.carTag = o.tag.clone(); scene.add(o.carTag); } if (o.carTag) { o.carTag.visible = !!inn && s[5] !== 3 && inn !== G.car; if (inn) { const n = car ? 0 : 1 + riders(inn).indexOf(o); tagSize(o.carTag, inn); o.carTag.position.set(inn.x, inn.y + 1.75 + (n + .5) * o.carTag.scale.y * 1.15, inn.z); } }
   }
+  const R = G.ride; if (R && G.mode !== 'title') { const o = NET.others.get(R.id); if (!o || o.car !== R.car) { leaveRide(true); toast('End of the ride', (o ? o.name : 'The driver') + ' got out.'); } }
 }
+/* ---------- riding along in somebody else's car ---------- */
+const riders = c => [...NET.others.values()].filter(o => o.ride === c), inCar = () => G.car || G.ride?.car || null;
+function rideUse() { // E next to a car that somebody is driving
+  let best = null, bd = 3.6; for (const o of NET.others.values()) if (o.car && Math.abs(o.v) < 9 && Math.abs(o.car.y - G.y) < 1.2) { const d = Math.hypot(o.car.x - G.x, o.car.z - G.z); if (d < bd) { bd = d; best = o; } }
+  if (!best) return null; const n = riders(best.car).length; return n > 2 ? ['The car is full', () => toast('Full', 'There are four seats.')] : ['Ride with ' + best.name, () => enterRide(best, n)];
+}
+function enterRide(o, seat = 0) {
+  const c = o.car; G.ride = { id: o.id, car: c, seat, r: c.r }; Object.assign(G, { yaw: c.r - HP, pitch: -.12, sx: 0, sz: 0, vy: 0, amp: 0, low: 0, swim: false, shadow: null }); document.body.classList.add('riding'); sfx('door', .5);
+  toast('Riding with ' + o.name, TOUCH ? 'Draw your gun to lean out of the window. The white button gets you out.' : 'Press G to lean out of the window with your gun, E to get out.');
+}
+function leaveRide(force) {
+  const R = G.ride; if (!R) return true; const c = R.car, at = besideCar(c); if (!at && !force) { toast('No room to get out here', 'Wait for a better spot.'); return false; }
+  const [x, z] = at || resolve(c.x, c.z, c.y), y = at ? at[2] : Math.max(c.y, floorAt(x, z, c.y + .2)); Object.assign(G, { x, z, y, eye: y, vy: 0, sx: 0, sz: 0, ride: null, shadow: null }); document.body.classList.remove('riding'); sfx('door', .5); return true;
+}
+function riding() {
+  const { car: c, r } = G.ride; let d = c.r - r; d = Math.atan2(Math.sin(d), Math.cos(d)); G.ride.r = c.r; G.yaw += d; if (!GUN.on && Math.abs(c.v) > .6) { let e = c.r - HP - G.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); G.yaw += e * .02; }
+  Object.assign(G, { x: c.x, y: c.y, z: c.z, eye: c.y, vy: 0, ground: true, swim: false }); $('speed').innerHTML = '<b>' + Math.round(Math.abs(c.v) * 3.6) + '</b> km/h';
+}
+function windowCam() { const { car: c, seat } = G.ride, [ax, az] = carAxis(c), side = seat === 1 ? -1.02 : 1.02, a = seat ? -.75 : .15; cam.position.set(c.x + ax * a - az * side, c.y + 1.42, c.z + az * a + ax * side); }

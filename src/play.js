@@ -10,7 +10,7 @@ function carHits(x, z, r, y) { // how many points of the outline touch something
   const c = Math.cos(r), s = -Math.sin(r); let n = 0; const L = G.car ? KIND[G.car.set.name].coll[0] / 2.24 : 1;
   for (const a of [-1.95 * L, -.95 * L, 0, .95 * L, 1.95 * L]) for (const b of [-.66, .66]) { const px = x + c * a - s * b, pz = z + s * a + c * b, f = floorAt(px, pz, y + .1, .35), [rx, rz] = resolve(px, pz, y); if (f < y - .55 && inPoly(OUTM, px, pz) || Math.hypot(rx - px, rz - pz) > .015 || Math.hypot(px, pz) > 590) n++; }
   for (const t of TR.c || []) { const dx = t.x - x, dz = t.z - z, u = dx * c + dz * s, w = -dx * s + dz * c; if (Math.abs(u) < 4.4 && Math.abs(w) < 1.9) n += 24.4 - Math.abs(u); } // counts more the deeper you are, so you can back out but not push through
-  for (const p of CREW) if (!(p.boss && FB.off) && !(p.outdoor && !p.way && G.rain) && Math.abs(p.y - y) < 1.2) { const dx = p.x - x, dz = p.z - z, u = dx * c + dz * s, w = -dx * s + dz * c; if (Math.abs(u) < 2.8 && Math.abs(w) < 1.35) n += 20; }
+  for (const p of CREW) if (!(p.boss && FB.off) && !p.net?.ride && !(p.outdoor && !p.way && G.rain) && Math.abs(p.y - y) < 1.2) { const dx = p.x - x, dz = p.z - z, u = dx * c + dz * s, w = -dx * s + dz * c; if (Math.abs(u) < 2.8 && Math.abs(w) < 1.35) n += 20; }
   return n;
 }
 /* a walker about to step into a car that has been moved */
@@ -30,9 +30,12 @@ function enterCar(c) {
   if (AC && !engine) { const o = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain(); o.type = 'sine'; o2.type = 'triangle'; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(master); o.start(); o2.start(); engine = { o, o2, g }; }
   toast('Company car', TOUCH ? 'Left thumb drives. (P) is the handbrake, next to it is the horn.' : 'W A S D to drive, Space for the handbrake, F for the horn, E to get out.');
 }
+function besideCar(c) { // a free spot next to the car
+  const [ax, az] = carAxis(c); for (const [a, b] of [[.2, -1.35], [.2, 1.35], [-2.6, 0], [2.6, 0], [-1.5, -1.5], [-1.5, 1.5]]) { const x = c.x + ax * a - az * b, z = c.z + az * a + ax * b, [rx, rz] = resolve(x, z, c.y), f = floorAt(x, z, c.y + .2); if (Math.hypot(rx - x, rz - z) < .05 && Math.abs(f - c.y) < .5) return [x, z, f]; } return null;
+}
 function leaveCar(force) {
-  const c = G.car; if (!c) return true; if (!force && Math.abs(c.v) > 1.5) return false; const [ax, az] = carAxis(c); let spot = null;
-  collider(c.x, c.z, -c.r, 2.1, .9, c.y, c.y + 1.4); for (const [a, b] of [[.2, -1.35], [.2, 1.35], [-2.6, 0], [2.6, 0], [-1.5, -1.5], [-1.5, 1.5]]) { const x = c.x + ax * a - az * b, z = c.z + az * a + ax * b, [rx, rz] = resolve(x, z, c.y), f = floorAt(x, z, c.y + .2); if (Math.hypot(rx - x, rz - z) < .05 && Math.abs(f - c.y) < .5) { spot = [x, z, f]; break; } }
+  const c = G.car; if (!c) return true; if (!force && Math.abs(c.v) > 1.5) return false; 
+  collider(c.x, c.z, -c.r, 2.1, .9, c.y, c.y + 1.4); const spot = besideCar(c);
   if (!spot && !force) { freeCollider(c); toast('No room to get out here', 'Move the car a little.'); return false; }
   c.v = c.u = 0; carQuiet(); if (spot) Object.assign(G, { x: spot[0], z: spot[1], y: spot[2] }); Object.assign(G, { vy: 0, sx: 0, sz: 0, eye: G.y, car: null, shadow: null }); document.body.classList.remove('driving'); c.g.traverse(m => { if (m.isMesh) m.castShadow = m.material !== BLOB.m && !m.material.transparent; }); if (engine) engine.g.gain.value = 0; sfx('door', .5); return true;
 }
@@ -72,10 +75,10 @@ function skid(c, dt) {
 function smoke(dt) { for (const p of SKID.puffs) { if (p.a > 1.3) { p.s.visible = false; continue; } p.a += dt; p.s.visible = true; p.s.position.y += dt * .5; p.s.scale.setScalar(.6 + p.a * 2); p.s.material.opacity = Math.max(0, .34 * p.k * (1 - p.a / 1.3)) * (G.tod === 'night' ? .25 : 1); } }
 function carQuiet() { if (engine) engine.g.gain.value = 0; if (SKID.snd) SKID.snd.g.gain.value = 0; }
 function carCam() {
-  const c = G.car, sx = Math.sin(G.yaw), sz = Math.cos(G.yaw), h = 2.35 - G.pitch * 2.5; let d = 1; for (; d < 6.4; d += .35) { const x = c.x + sx * d, z = c.z + sz * d, [rx, rz] = resolve(x, z, c.y + .9); if (d > 2.4 && Math.hypot(rx - x, rz - z) > .01) break; }
+  const c = inCar(), sx = Math.sin(G.yaw), sz = Math.cos(G.yaw), h = 2.35 - G.pitch * 2.5; let d = 1; for (; d < 6.4; d += .35) { const x = c.x + sx * d, z = c.z + sz * d, [rx, rz] = resolve(x, z, c.y + .9); if (d > 2.4 && Math.hypot(rx - x, rz - z) > .01) break; }
   c.d = (c.d || 5) + (d - .35 - (c.d || 5)) * .12; cam.position.set(c.x + sx * c.d, c.y + Math.max(.7, Math.min(5, h)), c.z + sz * c.d); cam.lookAt(c.x - sx * 1.2, c.y + 1.15, c.z - sz * 1.2);
 }
-function headlights() { const c = G.car; if (!c || G.tod === 'day' && !G.rain) return; const [ax, az] = carAxis(c); [4.2, 8].forEach((d, i) => { POOLL[i].position.set(c.x + ax * d, c.y + 1.1, c.z + az * d); POOLL[i].intensity = i ? 16 : 11; }); }
+function headlights() { const c = inCar(); if (!c || G.tod === 'day' && !G.rain) return; const [ax, az] = carAxis(c); [4.2, 8].forEach((d, i) => { POOLL[i].position.set(c.x + ax * d, c.y + 1.1, c.z + az * d); POOLL[i].intensity = i ? 16 : 11; }); }
 
 /* ---------- talking ---------- */
 const LINES = ['The migration is 99% done. It was 99% done yesterday too.', 'It works on my machine. My machine is in Wing C.', 'I only came for the coffee. That was four hours ago.', 'Quick five-minute call, they said. Bring a snack.', 'Have you tried the barn loft? Best light on the farm.', 'I named the branch "final". This is final-3.', 'The duck on my desk found the bug. I just typed.', 'One more unit test and I am going to the pool.', 'If you see the Eye of Sauron free, book it. It is never free.', 'I parked by the porch. Which white car is mine, though?', 'Somebody keeps riding the terrace lift for fun.', 'This farm is from 1736. So is the ticket I am working on.', 'My stand-up is so short that we do it sitting down.', 'I am not stuck. I am thinking next to the keyboard.'];
@@ -87,6 +90,7 @@ function talkTo(p) {
   toast(where, p.chef ? ['Soup is ready. It is always soup.', 'Out of my kitchen, unless you brought tomatoes.', 'Lunch is next door. Take a plate.'][p.said % 3] : hint ? 'Looking for ducks? I heard about one: ' + DUCKS[left][3].charAt(0).toLowerCase() + DUCKS[left][3].slice(1) : LINES[lineN++ % LINES.length]); if (AC && !G.mute) for (let i = 0; i < 4; i++) { const f = (/Female/.test(p.kind) ? 210 : 125) * (1 + Math.random() * .25); tone(f, f * .9, .09, .05, 'triangle', i * .12); }
 }
 function extraUse() { // called when nothing more important is in reach
+  { const r = rideUse(); if (r) return r; }
   if (G.y < 2 && G.y > -1) { const c = FLEET.filter(c => !c.by).map(c => [Math.hypot(c.x - G.x, c.z - G.z), c]).sort((a, b) => a[0] - b[0])[0]; if (c && c[0] < 2.6 && Math.abs(c[1].y - G.y) < 1) return [c[1].set.name === 'carRust' ? 'Drive the old BMW' : 'Drive the car', () => enterCar(c[1])]; }
   if (G.room?.n === 'Game room') for (const v of INST.values()) if (v.name === 'arcade') for (const a of v.a) if (Math.hypot(a[0] - G.x, a[2] - G.z) < 1.35) return ['Play Duck Attack', openArcade];
   let b = null, bd = 1.7; for (const p of CREW) { if (p.boss || !p.g.parent || Math.abs(p.y - G.y) > .6) continue; const dx = p.x - G.x, dz = p.z - G.z, d = Math.hypot(dx, dz); if (d < bd && (-dx * Math.sin(G.yaw) - dz * Math.cos(G.yaw)) / d > .6) { bd = d; b = p; } } return b && (b.net ? ['Say hello to ' + b.net.name, () => { NET.ws?.send(JSON.stringify({ t: 'h', to: b.net.id })); toast('You', 'say hello to ' + b.net.name + '.'); }] : ['Say hello', () => talkTo(b)]);
