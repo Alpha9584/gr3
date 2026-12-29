@@ -11,11 +11,12 @@ function netStart() {
 function netGot(m) {
   if (m.t === 'w') { NET.id = m.id; for (const p of m.p) netJoin(p.id, p.n, p.v); netLabel(); if (LOCAL.g) { LOCAL.g = null; clearGame(); GM.g = null; GM.mine = false; } if (m.g) gameGot({ t: 'g', g: m.g }); }
   else if (m.t === '+') { netJoin(m.id, m.n); say('', cleanName(m.n) + ' is here.'); netLabel(); }
-  else if (m.t === 'c') chatGot(m);
   else if (m.t === 'g' || m.t === 'e') gameGot(m);
   else if (m.t === 'i') { const o = NET.others.get(m.id); if (o && Array.isArray(m.v)) o.sc = m.v; }
   else if (m.t === '-') { const o = NET.others.get(m.id); if (o) say('', o.name + ' left.'); netGone(m.id); netLabel(); }
   else if (m.t === 'h') { const o = NET.others.get(m.id); if (o) toast(o.name, 'says hello to you!'); }
+  else if (m.t === 'c') chatGot(m);
+  else if (m.t === 'p') whisperGot(m);
   else if (m.t === 'b' || m.t === 'k') gunGot(m);
   else if (m.t === 's') { const o = NET.others.get(m.id); if (!o || !Array.isArray(m.s)) return; if (m.s[5] === 3 && o.s && o.s[5] !== 3 && !(performance.now() - o.shotAt < 6000)) say('', o.name + ' is fired!'); o.s = m.s; o.last = performance.now(); if (m.f) o.f = m.f; }
 }
@@ -39,10 +40,10 @@ function others(dt) {
     if (o.x === undefined || Math.hypot(s[0] - o.x, s[2] - o.z) > 9) [o.x, o.y, o.z, o.ry] = s;
     const ride = s[6] <= -2 ? FLEET[-2 - s[6]] : null; if (ride !== (o.ride || null)) { if (ride && ride === G.car) toast(o.name + ' got in', 'You have a passenger.'); o.ride = ride; }
     const k = car ? 9 : 8, ahead = car ? Math.min(.35, (performance.now() - o.last) / 1000) * s[8] : 0; /* between two messages the car keeps rolling */ o.x = ease(o.x, s[0] + Math.cos(s[7]) * ahead, k); o.y = ease(o.y, s[1], k); o.z = ease(o.z, s[2] - Math.sin(s[7]) * ahead, k); o.ry = turn(o.ry, s[3], 10); o.v = car ? s[8] : s[4];
-    if (car) { const c = car; Object.assign(c, { x: o.x, y: o.y, z: o.z, r: turn(c.r, s[7], 9), v: s[8], steer: s[9] }); c.g.position.set(c.x, c.y, c.z); c.g.rotation.set(0, c.r, 0); c.roll = (c.roll || 0) - 6 * Math.tanh(c.v / 6) * dt / .345; for (const w of c.wheels) { w.sp.rotation.z = c.roll; if (w.front) w.w.rotation.y = c.steer * .4 / (1 + Math.abs(c.v) * .06); } }
+    if (car) { const c = car; Object.assign(c, { x: o.x, y: o.y, z: o.z, r: turn(c.r, s[7], 9), v: s[8], steer: s[9] }); c.g.position.set(c.x, c.y, c.z); c.g.rotation.set(0, c.r, 0); sway(c, dt, c.v * c.v * Math.tan(c.steer * .4 / (1 + Math.abs(c.v) * .06)) / 2.6); c.roll = (c.roll || 0) - 6 * Math.tanh(c.v / 6) * dt / .345; for (const w of c.wheels) { w.sp.rotation.z = c.roll; if (w.front) w.w.rotation.y = c.steer * .4 / (1 + Math.abs(c.v) * .06); } }
     if (o.p && o.boss !== isBoss(o.id)) dropBody(o); // whoever plays Fabien looks like him
     if (!o.p) { o.boss = isBoss(o.id); const K = Object.keys(PEEPS).filter(k => !SPECIAL.test(k)); const R = roleOf(o.name); o.p = person(o.boss ? 'Fabien' : R ? R.kind : K[o.id % K.length], 'walk', o.x, o.y, o.z, o.ry, true, { net: o, time: 0, ...(R && !o.boss ? { smoke: R.smoke, cyc: R.cyc } : {}) }); if (o.p.smoke) smokeStick(o.p); if (o.boss) o.p.g.children[0].scale.multiply(V3(1.15, 1.06, 1.15)); o.p.g.add(o.tag = nameTag(o.boss ? 'Fabien (' + o.name + ')' : o.name, o.boss ? '#b3261e' : '#0f6f64')); }
-    const fell = s[5] === 3 && performance.now() - o.shotAt < 2600 ? Math.min(1, (performance.now() - o.shotAt) / 500) : 0; o.p.hide = !!car || !!ride || s[5] === 3 && !fell; puppet(o.p, dt, o.x, o.y, o.z, o.ry, o.v); if ((s[5] === 4 || s[5] === 5) && o.p.g.parent) crouch(o.p); tagSize(o.tag, o.p); o.tag.visible = !(inGame('boss') && !o.boss); /* no names over hiding places */ o.p.g.rotation.order = 'YXZ'; o.p.g.rotation.x = -1.5 * fell * fell; o.p.g.position.y += .12 * fell;
+    const fell = s[5] === 3 && performance.now() - o.shotAt < 2600 ? Math.min(1, (performance.now() - o.shotAt) / 500) : 0; o.p.hide = !!car || !!ride || s[5] === 3 && !fell || !G.car && !G.ride && Math.hypot(o.x - cam.position.x, o.z - cam.position.z) < .45 && Math.abs(o.y - G.y) < 1.2; /* you never look out from inside a head */ puppet(o.p, dt, o.x, o.y, o.z, o.ry, o.v); if ((s[5] === 4 || s[5] === 5) && o.p.g.parent) crouch(o.p); tagSize(o.tag, o.p); o.tag.visible = !(inGame('boss') && !o.boss); /* no names over hiding places */ o.p.g.rotation.order = 'YXZ'; o.p.g.rotation.x = -1.5 * fell * fell; o.p.g.position.y += .12 * fell;
     if (o.p.stick) { const on = !!o.p.g.parent && !fell && !(s[5] >= 4) && !(Math.abs(s[10]) < 2) && !inGame('boss'); o.p.stick.visible = on; if (on) { o.p.time += dt; smoking(o.p, dt); } } armed(o, dt);
     // people in a car are not drawn, so their names float above it
     const inn = car || ride; if (inn && !o.carTag) { o.carTag = o.tag.clone(); scene.add(o.carTag); } if (o.carTag) { o.carTag.visible = !!inn && s[5] !== 3 && inn !== G.car; if (inn) { const n = car ? 0 : 1 + riders(inn).indexOf(o); tagSize(o.carTag, inn); o.carTag.position.set(inn.x, inn.y + 1.75 + (n + .5) * o.carTag.scale.y * 1.15, inn.z); } }

@@ -6,9 +6,18 @@ const GIW = { day: [9, 4, 0, 1.75], dusk: [3, 0, 5, 2.1], night: [.12, 0, 0, 2.3
 async function loadLight() {
   const L = LIGHT, bin = Uint8Array.from(atob(L.d), c => c.charCodeAt(0)), d = new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
   if (L.dl) for (let i = 4; i < d.length; i++) d[i] += d[i - 4];
-  const t = new THREE.Data3DTexture(d, ...L.n); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
+  lampsOn(d, L); const t = new THREE.Data3DTexture(d, ...L.n); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
   GI.giVol.value = t; GI.giO.value.set(...L.o).addScalar(-L.c / 2); GI.giS.value.set(...L.n).multiplyScalar(L.c); GI.giMax.value.set(...L.max); GI.giN.value = L.c * 1.25;
   for (const m of new Set(Object.values(MAT))) if (m.isMeshStandardMaterial && m.userData.space === 'i' && m.name !== 'iglass') lightMat(m);
+}
+/* a few rooms were baked without lamps, and the south end of the attic with a roof through it: give them the lamp light of the others */
+function lampsOn(d, L) {
+  const [a, b, c] = L.n, id = (v, i) => Math.round((v - L.o[i]) / L.c), spots = ROOMS.filter(r => !r.out && r.l >= 0).map(r => [r.q, r.y, 0]); spots.push([f1([[325, 598], [351, 598], [351, 722], [325, 722]]), 4.1, 1], [f1([[293, 668], [329, 668], [329, 722], [295, 722]]), 4.1, 1]);
+  for (const [q0, y, force] of spots) {
+    const mx = q0.reduce((s, p) => s + p[0], 0) / 4, mz = q0.reduce((s, p) => s + p[1], 0) / 4, q = PM(q0.map(([x, z]) => [x + Math.sign(x - mx) * 2.5, z + Math.sign(z - mz) * 2.5])), xs = q.map(p => p[0]), zs = q.map(p => p[1]), cells = []; for (let k = Math.max(0, id(Math.min(...zs), 2)); k <= Math.min(c - 1, id(Math.max(...zs), 2)); k++) for (let i = Math.max(0, id(Math.min(...xs), 0)); i <= Math.min(a - 1, id(Math.max(...xs), 0)); i++) if (inPoly(q, L.o[0] + i * L.c, L.o[2] + k * L.c)) cells.push([i, k]);
+    const at = (i, j, k) => (k * b * a + j * a + i) * 4 + 3, h = id(y + 1.4, 1); let sum = 0; for (const [i, k] of cells) sum += d[at(i, h, k)]; if (!force && sum / cells.length > 100) continue;
+    for (let j = Math.max(0, id(y, 1)); j <= Math.min(b - 1, id(y + 2.9, 1)); j++) { const v = 138 + 9 * (j - id(y, 1)) * L.c; for (const [i, k] of cells) { const n = at(i, j, k); if (d[n] < v) d[n] = v; } }
+  }
 }
 function lightMat(m) {
   const old = m.onBeforeCompile; m.onBeforeCompile = function (q, r) {

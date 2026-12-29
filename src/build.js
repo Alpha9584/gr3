@@ -20,12 +20,17 @@ function loadTex(uri, srgb) {
     }; im.onerror = no; im.src = uri;
   });
 }
+/* KTX2: the picture stays compressed on the graphics chip and takes a quarter of the memory */
+let KTX; const bytes = s => Uint8Array.from(atob(s.slice(s.indexOf(',') + 1)), c => c.charCodeAt(0)).buffer;
+function loadKtx(uri) {
+  return new Promise((ok, no) => KTX.parse(bytes(uri), t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (TOUCH) t.onUpdate = () => { const go = () => window.READY ? t.mipmaps.forEach(m => { m.data = null; }) : setTimeout(go, 500); go(); }; ok(t); }, no));
+}
 async function loadTextures(progress) {
-  const ks = Object.keys(TEX); let n = 0;
+  const ks = Object.keys(TEX); let n = 0; THREE.Cache.enabled = true; THREE.Cache.add('basis_transcoder.js', BASIS_JS); THREE.Cache.add('basis_transcoder.wasm', bytes(BASIS_WASM)); KTX = new THREE.KTX2Loader().detectSupport(renderer); await KTX.init(); THREE.Cache.enabled = false; THREE.Cache.clear(); window.BASIS_JS = window.BASIS_WASM = null;
   for (const k in LEAVES) imgCache['leaf_' + k] = await loadTex(LEAVES[k], true);
   await Promise.all(ks.map(async k => {
-    const e = TEX[k]; imgCache[k] = { d: await loadTex(e.d, true), n: await loadTex(e.n), r: await loadTex(e.r) }; progress(++n / ks.length);
-  }));
+    const e = TEX[k]; const [d, nn, r] = await Promise.all([e.d, e.n, e.r].map(u => u && loadKtx(u))); imgCache[k] = { d, n: nn, r }; progress(++n / ks.length);
+  })); KTX.dispose();
 }
 /* space 'x' = lit by the sky, 'i' = lit by the soft indoor environment */
 function mat(name, space, o = {}, tex, metres = 2) {
@@ -53,7 +58,7 @@ function makeMaterials() {
   mat('xwhite', 'x', { color: '#eceeed', roughness: .5 }); mat('xdark', 'x', { color: '#181a1c', roughness: .6 }); mat('canvas', 'x', { color: '#efe9dc', roughness: 1, side: 2 }); mat('solar', 'x', { color: '#0c1a33', roughness: .14, metalness: .55 });
   mat('blind', 'i', { color: '#d9d5ca', roughness: .95 }); makeGrime();
   mat('blue2', 'i', { color: '#59636b', roughness: .35 });
-  mat('pooltile', 'x', { color: '#8fd4ea', roughness: .35 }, 'tile', .5);
+  caustics(mat('pooltile', 'x', { color: '#8fd4ea', roughness: .35 }, 'tile', .5));
   const gl = mat('glass', 'x', { color: '#cfe3e6', roughness: .03, metalness: .1, transparent: true, opacity: .2, depthWrite: false }); gl.side = 2;
   const ig = mat('iglass', 'i', { color: '#dfeeee', roughness: .05, transparent: true, opacity: .13, depthWrite: false }); ig.side = 2;
   const em = (n, c, k) => { const m = mat(n, 'i', { color: '#000', emissive: col(c), emissiveIntensity: k }); m.userData.base = k; };
@@ -124,6 +129,14 @@ function floor1(x, z, feet, step) { // highest surface not more than one step ab
   return best;
 }
 const SP = { x: (SPIRAL.x - OX) * S, z: (SPIRAL.y - OY) * S };
+/* what hangs over a walking person: stairs, landings, terraces seen from below, and the sloping roof of an attic. Without this you walk into the side of a flight of steps or through the roof tiles */
+const ATTIC = {}; // roof id: outline in metres, filled in by buildRoofs()
+function headAt(x, z, feet, step = .5) {
+  let h = Infinity; for (const s of SURF) { if (x < s.b[0] || x > s.b[1] || z < s.b[2] || z > s.b[3]) continue; const y = s.f ? s.f(x, z) : s.y; if (y === null || y <= feet + step || y >= h || y > feet + 3) continue; if (inPoly(s.p, x, z) && !s.h.some(q => inPoly(q, x, z))) h = y; }
+  const dx = x - SP.x, dz = z - SP.z, r = Math.hypot(dx, dz); if (r > .12 && r < SPIRAL.r1) { const a = (((Math.atan2(dz, dx) - SPIRAL.a0) % 6.2832) + 6.2832) % 6.2832, y = 3.2 * a / SPIRAL.turn; if (a <= SPIRAL.turn && y > feet + step && y < h) h = y; }
+  for (const [id, y] of [['D', 4], ['B', 6.3]]) if (feet >= y && ATTIC[id] && inPoly(ATTIC[id], x, z)) h = Math.min(h, ROOFH[id](x, z) - .16);
+  return h - feet;
+}
 
 /* ---------- walls ---------- */
 const DOORS = [], LAMPS = [], ROOFH = {}, MAPW = [];
@@ -182,7 +195,7 @@ function wall(w, st) {
       if (ext) { bar(o.s0 - .16, o.s1 + .16, o.y1, o.y1 + .2, .06, side * t / 2, 'blue'); bar(o.s0 - .15, o.s0, st.y0, o.y1, .05, side * t / 2, 'blue'); bar(o.s1, o.s1 + .15, st.y0, o.y1, .05, side * t / 2, 'blue'); const q = pt(o.s0 - .45, side * (t / 2 + .1), st.y0 + 2.15); LANTERNS.push(q); }
       const W2 = W - .1, n = o.ty === 'D' ? 2 : 1, c = pt((o.s0 + o.s1) / 2, 0, st.y0);
       for (let i = 0; i < n; i++) { const hinge = i ? o.s1 - .05 : o.s0 + .05; const q = pt(hinge, 0, st.y0); DOORS.push({ x: q.x, y: q.y, z: q.z, ang: i ? ang + Math.PI : ang, w: W2 / n, h: o.y1 - st.y0 - .06, glass: ext > 0 || o.ty === 'D', dir: i ? -1 : 1, cx: c.x, cz: c.z, half: W / 2, l: st.lvl, open: 0 }); }
-      if (ext && st.lvl === 0) bar(o.s0, o.s1, st.y0 - .06, st.y0 + .012, t + .3, 0, 'xstone');
+      if (ext && st.lvl === 0) bar(o.s0, o.s1, st.y0 - .06, st.y0 + .026, t + .3, 0, 'xstone');
     } else if (o.ty === 'h') { bar(o.s0 - .05, o.s1 + .05, o.y0 - .04, o.y0 + .02, t + .4, 0, 'wood'); }
   }
 }
@@ -200,7 +213,7 @@ function skirt(m, p, y0, y1, solid) { // vertical faces round a polygon
   q.forEach((a, i) => { const b = q[(i + 1) % q.length]; quad(m, V3(b[0], y0, b[1]), V3(a[0], y0, a[1]), V3(a[0], y1, a[1]), V3(b[0], y1, b[1])); });
 }
 function buildFloors() {
-  for (const s of SLABS) { const p = PM(s.p), h = (s.h || []).map(k => PM(HOLE[k])); flat(s.m, p, s.y, h); surface(p, s.y, h); h.forEach(q => { const r = [...q].reverse(); r.forEach((a, i) => { const b = r[(i + 1) % r.length]; for (const [u, v] of [[a, b], [b, a]]) quad('i', V3(u[0], s.y - .3, u[1]), V3(v[0], s.y - .3, v[1]), V3(v[0], s.y, v[1]), V3(u[0], s.y, u[1])); }); }); }
+  for (const s of SLABS) { const p = PM(s.p), h = (s.h || []).map(k => PM(HOLE[k])); flat(s.m, p, s.y + .009, h); /* a hair above the walls that end at this height, or the two flicker */ surface(p, s.y, h); h.forEach(q => { const r = [...q].reverse(); r.forEach((a, i) => { const b = r[(i + 1) % r.length]; for (const [u, v] of [[a, b], [b, a]]) quad('i', V3(u[0], s.y - .3, u[1]), V3(v[0], s.y - .3, v[1]), V3(v[0], s.y, v[1]), V3(u[0], s.y, u[1])); }); }); }
   for (const c of CEILS) { flat('ceil', PM(c.p), c.y, (c.h || []).map(k => PM(HOLE[k])), true); if (c.side) { const r = PM(c.p); r.forEach((a, i) => { const b = r[(i + 1) % r.length]; for (const [u, v] of [[a, b], [b, a]]) quad('i', V3(u[0], c.side, u[1]), V3(v[0], c.side, v[1]), V3(v[0], c.y, v[1]), V3(u[0], c.y, u[1])); }); } }
   for (const s of LANDINGS) { const p = PM(s.p); flat(s.m === 'stone' ? 'xstone' : s.m, p, s.y); surface(p, s.y); skirt(s.m === 'deck' ? 'xbrick' : 'xstone', p, -.1, s.y); }
   for (const r of ROOMS) if (r.fm && !r.out) { const cx = r.q.reduce((s, a) => s + a[0] / r.q.length, 0), cy = r.q.reduce((s, a) => s + a[1] / r.q.length, 0), g = PM(r.q.map(([x, y]) => [x + Math.sign(x - cx) * 2.45, y + Math.sign(y - cy) * 2.45])); /* floors meet under the walls and in open doorways */ flat(r.fm, g, r.y + .018, []); }
@@ -214,6 +227,7 @@ function buildRoofs() {
     const [a0, b0, a1, b1] = r.axis === 'v' ? [nw, sw, ne, se] : [nw, ne, sw, se], mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], ra = mid(a0, a1), rb = mid(b0, b1), half = Math.hypot(a0[0] - a1[0], a0[1] - a1[1]) / 2, pitch = (r.ridge - r.eave) / half;
     const ax = [rb[0] - ra[0], rb[1] - ra[1]], al = Math.hypot(...ax), un = [ax[0] / al, ax[1] / al], pn = [-un[1], un[0]];
     ROOFH[r.id] = (x, z) => r.ridge - Math.abs((x - ra[0]) * pn[0] + (z - ra[1]) * pn[1]) * pitch;
+    if (r.id === 'D' || r.id === 'B') ATTIC[r.id] = [nw, ne, se, sw];
     const ov = .32, og = .18, at = (e, t, up, lift) => { // e: eave side, t along 0..1, up 0 eave .. 1 ridge
       const A = e ? a1 : a0, B = e ? b1 : b0, p = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], q = [ra[0] + (rb[0] - ra[0]) * t, ra[1] + (rb[1] - ra[1]) * t];
       return V3(p[0] + (q[0] - p[0]) * up, r.eave + (r.ridge - r.eave) * up + lift, p[1] + (q[1] - p[1]) * up); };
@@ -238,6 +252,10 @@ function buildRoofs() {
           if (k) for (const [m, n, h0, h1] of [[d0, d0, 0, 1], [d1, d1, 0, 1], [d0, d1, 1, 1]]) { const b2 = (u, h, q) => p([A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u], way.h[h], q), z = m === n ? [b2(m, h0, 0), b2(m, h0, k), b2(m, h1, k), b2(m, h1, 0)] : [b2(m, 1, 0), b2(n, 1, 0), b2(n, 1, k), b2(m, 1, k)]; quad('i', ...z); quad('i', z[1], z[0], z[3], z[2]); } // the thickness of the wall
           return out; })();
         for (const q of parts) f ? quad(m, q[1], q[0], q[3], q[2]) : quad(m, ...q); }
+      if (/^[BDS]$/.test(r.id)) { // and solid, where people get up to the roof: upright slices as high as the roof, with the same doorway left open
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1]), way = GABLEDOOR[r.id + s], ang = Math.atan2(B[1] - A[1], B[0] - A[0]), gap = way ? way.x.map(x => { const q = P(x, way.y); return ((q[0] - A[0]) * (B[0] - A[0]) + (q[1] - A[1]) * (B[1] - A[1])) / L ** 2; }) : [], cut = [...new Set([...Array(9).keys()].map(i => i / 8).concat(gap))].sort((x, y) => x - y), top = u => r.eave + (r.ridge - r.eave) * (1 - Math.abs(2 * u - 1));
+        for (let i = 0; i < cut.length - 1; i++) { const u = cut[i], v = cut[i + 1]; if (v - u < 1e-4) continue; const m = (u + v) / 2, c = p([A[0] + (B[0] - A[0]) * m, A[1] + (B[1] - A[1]) * m], 0, .18), y1 = Math.max(top(u), top(v)), hole = gap.length && m > gap[0] && m < gap[1]; collider(c.x, c.z, ang, (v - u) * L / 2, .18, lo, hole ? way.h[0] : y1); if (hole) collider(c.x, c.z, ang, (v - u) * L / 2, .18, way.h[1], y1); }
+      }
     }
     if (r.id === 'D' || r.id === 'B') { // visible attic: white lining, tie beams and rafters
       const fl = r.id === 'D' ? 4.1 : 6.4, H = r.id === 'D' ? 3.1 : 4.2, cu = (fl + H - r.eave) / (r.ridge - r.eave), low = .02;
@@ -254,9 +272,9 @@ function buildRoofs() {
 function buildSpecialRoofs() {
   const T = (m, q, ys, under = 'ceil') => { const v = PM(q).map((p, i) => V3(p[0], ys[i], p[1])); const n = v[1].clone().sub(v[0]).cross(v[3].clone().sub(v[0])); const w = n.y > 0 ? v : [v[1], v[0], v[3], v[2]]; quad(m, ...w); const lo = w.map(p => p.clone().setY(p.y - .22)); quad(under, lo[1], lo[0], lo[3], lo[2]); for (let i = 0; i < 4; i++) quad('zinc', lo[i], lo[(i + 1) % 4], w[(i + 1) % 4], w[i]); };
   T('clay', [[696, 319], [768, 318], [774, 571], [703, 572]], [3.25, 4.25, 4.25, 3.25]); // lean-to along the barn: red-brown tiles
-  T('slate', [[120, 692], [277, 709], [277, 760], [122, 762]], [5.15, 5.15, 4.3, 4.3], 'xwood'); // kitchen
+  T('slate', [[120.6, 715.5], [277, 715.5], [277, 760], [122, 762]], [4.86, 5.04, 4.3, 4.3], 'xwood'); T('slate', [[120, 692], [161, 696.4], [161.6, 715.5], [120.6, 715.5]], [5.15, 5.15, 4.91, 4.86], 'xwood'); // kitchen: it stops at the end wall of wing D
   const wq = (m, pts) => { quad(m, ...pts); quad(m, pts[1], pts[0], pts[3], pts[2]); }, W = (a, b, y0, ya, yb) => { const p = P(...a), q = P(...b); wq('e', [V3(p[0], y0, p[1]), V3(q[0], y0, q[1]), V3(q[0], yb, q[1]), V3(p[0], ya, p[1])]); };
-  W([122, 694], [124, 759], 4, 5.05, 4.2); W([122, 694], [164, 697], 4, 5.05, 5.05); W([700, 321], [767, 321], 3, 3.2, 4.15); W([707, 569], [774, 567], 3, 3.2, 4.15);
+  W([122, 694], [124, 759], 4, 5.05, 4.2); W([122, 694], [164, 697], 4, 5.05, 5.05); W([161.8, 694], [162.6, 714], 4, 5.1, 5.1); W([700, 321], [767, 321], 3, 3.2, 4.15); W([707, 569], [774, 567], 3, 3.2, 4.15);
   T('flatroof', [[834, 622], [937, 620], [943, 765], [840, 767]], [6.35, 6.35, 6.35, 6.35]); skirt('e', PM([[835, 625], [936, 622], [941, 763], [842, 766]]), 5.6, 6.6); skirt('zinc', PM([[834, 624], [937, 621], [942, 764], [841, 767]]), 6.55, 6.68);
   const ac = (x, y) => { const p = P(x, y); box('xwhite', 1.3, 1.1, .9, p[0], 6.9, p[1], .05); box('xdark', .9, .8, .02, p[0], 6.9, p[1] + .46, .05); }; ac(880, 660); ac(905, 662); ac(885, 700);
   // porch with dovecote and bell turret
@@ -292,14 +310,14 @@ function buildStairs() {
     surface(q, (x, z) => { const t = ((x - a[0]) * d[0] + (z - a[1]) * d[1]) / L; return s.a[2] + H * Math.min(1, Math.max(0, t)); });
     const mk = (o, h, th, m, dy) => { const p = V3(a[0] + n[0] * o, s.a[2] + dy, a[1] + n[1] * o), r = V3(b[0] + n[0] * o, s.b[2] + dy, b[1] + n[1] * o), O = new THREE.Object3D(); O.position.copy(p).add(r).multiplyScalar(.5); O.lookAt(r); O.updateMatrix(); addGeo(m, new THREE.BoxGeometry(th, h, p.distanceTo(r)), O.matrix); };
     if (!s.stone) for (const o of [-w, w]) mk(o, .26, .04, 'white', -.15); const fr = s.stone ? 'frame' : 'iframe';
-    if (!s.stone || s.w > 1.2) for (const o of [-w + .03, w - .03]) { mk(o, .04, .04, fr, .95); for (let i = 0; i <= 3; i++) { const t = i / 3; box(fr, .025, .95, .025, a[0] + (b[0] - a[0]) * t + n[0] * o, s.a[2] + H * t + .475, a[1] + (b[1] - a[1]) * t + n[1] * o, yaw); } }
+    if (!s.stone || s.w > 1.2) for (const o of [-w + .03, w - .03]) { for (let i = 0; i < 6; i++) { const t = (i + .5) / 6, h0 = s.a[2] + H * i / 6, h1 = s.a[2] + H * (i + 1) / 6; collider(a[0] + (b[0] - a[0]) * t + n[0] * o, a[1] + (b[1] - a[1]) * t + n[1] * o, -yaw, L / 12, .02, Math.min(h0, h1), Math.max(h0, h1) + 1.2); } mk(o, .04, .04, fr, .95); for (let i = 0; i <= 3; i++) { const t = i / 3; box(fr, .025, .95, .025, a[0] + (b[0] - a[0]) * t + n[0] * o, s.a[2] + H * t + .475, a[1] + (b[1] - a[1]) * t + n[1] * o, yaw); } }
   }
   // spiral stairs between wings C and D
   const T = 18, sp = SPIRAL; cyl('frame', .07, .07, 4.3, SP.x, 2.15, SP.z, 14);
   for (let i = 0; i < T; i++) { const a = sp.a0 + sp.turn * (i + .5) / T, y = 3.2 * (i + 1) / T, da = sp.turn / T * .54, sh = new THREE.Shape(); sh.moveTo(.06, 0); sh.lineTo(sp.r1 * Math.cos(da), sp.r1 * Math.sin(da)); sh.lineTo(sp.r1 * Math.cos(da), -sp.r1 * Math.sin(da)); sh.closePath(); const g = new THREE.ExtrudeGeometry(sh, { depth: .04, bevelEnabled: false }); g.rotateX(Math.PI / 2); addGeo('zinc', g, M4(SP.x, y, SP.z, -a));
-    for (const k of [-.3, .3]) box('frame', .02, 1, .02, SP.x + (sp.r1 - .02) * Math.cos(a + da * k * 2), y + .5, SP.z + (sp.r1 - .02) * Math.sin(a + da * k * 2)); const w = 2 * sp.r1 * Math.tan(da) + .03; const O = M4(SP.x + sp.r1 * Math.cos(a), y + .98 - .09, SP.z + sp.r1 * Math.sin(a), -a - Math.PI / 2, 0, -Math.atan2(3.2 / T, w) * -1); addGeo('frame', new THREE.BoxGeometry(w * 1.03, .04, .04), O); }
+    if (i < T - 3) for (const k of [-.3, .3]) box('frame', .02, 1, .02, SP.x + (sp.r1 - .02) * Math.cos(a + da * k * 2), y + .5, SP.z + (sp.r1 - .02) * Math.sin(a + da * k * 2)); const w = 2 * sp.r1 * Math.tan(da) + .03; if (i >= T - 3) continue; /* here you step onto the bridge */ const O = M4(SP.x + sp.r1 * Math.cos(a), y + .98 - .09, SP.z + sp.r1 * Math.sin(a), -a - Math.PI / 2, 0, -Math.atan2(3.2 / T, w) * -1); addGeo('frame', new THREE.BoxGeometry(w * 1.03, .04, .04), O); }
   const br = PM([[421, 721], [443, 720], [443, 731], [424, 732]]); flat('zinc', br, 3.2); flat('zinc', br, 3.15, [], true); skirt('frame', br, 3.1, 3.2); surface(br, 3.2);
-  const rail = (a, b, y, m = 'iframe', h = 1) => { const p = P(...a), q = P(...b), L = Math.hypot(q[0] - p[0], q[1] - p[1]), yaw = -Math.atan2(q[1] - p[1], q[0] - p[0]), cx = (p[0] + q[0]) / 2, cz = (p[1] + q[1]) / 2; box(m, L, .045, .045, cx, y + h, cz, yaw); box(m, L, .03, .03, cx, y + .1, cz, yaw); const n = Math.max(2, Math.round(L / .13)); for (let i = 0; i <= n; i++) box(m, .014, h, .014, p[0] + (q[0] - p[0]) * i / n, y + h / 2, p[1] + (q[1] - p[1]) * i / n); collider(cx, cz, -yaw, L / 2, .04, y, y + h); };
+  const rail = (a, b, y, m = 'iframe', h = 1) => /* solid a little above the bar, so that nobody jumps over it */ { const p = P(...a), q = P(...b), L = Math.hypot(q[0] - p[0], q[1] - p[1]), yaw = -Math.atan2(q[1] - p[1], q[0] - p[0]), cx = (p[0] + q[0]) / 2, cz = (p[1] + q[1]) / 2; box(m, L, .045, .045, cx, y + h, cz, yaw); box(m, L, .03, .03, cx, y + .1, cz, yaw); const n = Math.max(2, Math.round(L / .13)); for (let i = 0; i <= n; i++) box(m, .014, h, .014, p[0] + (q[0] - p[0]) * i / n, y + h / 2, p[1] + (q[1] - p[1]) * i / n); collider(cx, cz, -yaw, L / 2, .04, y, y + h * 1.25); };
   rail([426, 720.8], [440, 720], 3.2, 'frame'); rail([426, 732], [440, 731.6], 3.2, 'frame');
   // guard rails round the stairwells
   rail([867, 584], [903, 584], 3.2); rail([867, 583], [903, 583], 0 + 6.4); rail([914, 567], [914, 600], 6.4); rail([868, 600], [914, 600], 3.2); rail([868, 600], [914, 600], 6.4); rail([914, 567], [914, 600], 3.2); rail([867, 567], [867, 582], 6.4);
@@ -311,6 +329,12 @@ function buildStairs() {
   { const a = P(375, 191.9), b = P(422, 232), y0 = 4.1, y1 = 6.3, two = (u, v) => { quad('i', V3(u[0], y0, u[1]), V3(v[0], y0, v[1]), V3(v[0], y1, v[1]), V3(u[0], y1, u[1])); quad('i', V3(v[0], y0, v[1]), V3(u[0], y0, u[1]), V3(u[0], y1, u[1]), V3(v[0], y1, v[1])); }; two([a[0], a[1]], [b[0], a[1]]); two([a[0], a[1]], [a[0], b[1]]); { const e = P(419.7, 191.9), f = P(421.8, 232.2), q = (u, v, y0, y1) => { for (const [m, n] of [[u, v], [v, u]]) quad('i', V3(m[0], y0, m[1]), V3(n[0], y0, n[1]), V3(n[0], y1, n[1]), V3(m[0], y1, m[1])); }; q([e[0], e[1]], [e[0], f[1]], 5.56, 6.3); /* the tower's outer wall starts here: cover it, and close the ledge below */ quad('i', V3(e[0], 5.56, e[1]), V3(f[0], 5.56, e[1]), V3(f[0], 5.56, f[1]), V3(e[0], 5.56, f[1])); } collider((a[0] + b[0]) / 2, a[1], 0, (b[0] - a[0]) / 2, .04, y0, y1); collider(a[0], (a[1] + b[1]) / 2, 0, .04, (b[1] - a[1]) / 2, y0, y1); }
   // raised landing in Cinderella: closed below, railed above
   rail([434.8, 217.5], [434.8, 229], 4.1); rail([424.6, 217.5], [434.8, 217.5], 4.1); { const a = P(424.6, 217.5), b = P(434.8, 229), c = P(434.6, 247.5); box('i', b[0] - a[0], .7, b[1] - a[1], (a[0] + b[0]) / 2, 3.55, (a[1] + b[1]) / 2); collider((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0, (b[0] - a[0]) / 2, (b[1] - a[1]) / 2, 3.2, 3.9); collider(c[0], (b[1] + c[1]) / 2, 0, .03, (c[1] - b[1]) / 2, 3.2, 5); } gr([331, 692], [290, 693.5]);
+  buildStairs.guard = () => { // every edge with a drop behind it and nothing in front of it gets a rail
+    const px = p => [p[0] / S + OX, p[1] / S + OY], edges = [...STAIRS.filter(s => s.land).map(s => [s.land, s.y, 1]), ...SLABS.flatMap(s => (s.h || []).map(k => [HOLE[k], s.y, -1])), ...LANDINGS.map(s => [s.p, s.y, 1])]; let made = 0;
+    for (const [q, y, side] of edges) { const p = PM(q); p.forEach((a, i) => { const b = p[(i + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, k = inPoly(p, mx - uz * .05, mz + ux * .05) ? 1 : -1, ox = uz * k * side, oz = -ux * k * side, N = Math.max(2, Math.round(L / .08)), open = [];
+      for (let j = 0; j <= N; j++) { const x = a[0] + ux * L * j / N, z = a[1] + uz * L * j / N; let free = floor1(x - ox * .06, z - oz * .06, y + .05, .05) > y - .1; for (let e = -.35; free && e < .5; e += .12) { const [m, n] = resolve(x + ox * e, z + oz * e, y); if (Math.hypot(m - x - ox * e, n - z - oz * e) > .02) free = false; } open.push(free && [.12, .3].every(e => floor1(x + ox * e, z + oz * e, y, .4) < y - .7)); }
+      for (let j = 0; j <= N; j++) if (open[j]) { let e = j; while (open[e + 1]) e++; const s = Math.max(0, j / N - .25 / L), t = Math.min(1, e / N + .25 / L), at = u => px([a[0] + ux * L * u - ox * .03, a[1] + uz * L * u - oz * .03]); if ((e - j) * L / N > .15) { rail(at(s), at(t), y, y > 1.3 ? 'iframe' : 'frame'); made++; } j = e; } }); }
+    return made; };
 }
 function buildWalls() {
   for (const st of WALLS) for (const w of st.w) wall(w, st);

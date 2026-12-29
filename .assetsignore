@@ -6,3 +6,5 @@ README.md
 .wrangler
 node_modules
 .assetsignore
+.claude
+tools

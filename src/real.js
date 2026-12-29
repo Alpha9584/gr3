@@ -45,7 +45,7 @@ const WEATHER = `
 `;
 const PUDDLE = `
 #if defined(GRIME) && GRIME == 4 || defined(PUDDLE)
- float pud = 0.; { vec3 fn = normalize(cross(dFdx(vGiP), dFdy(vGiP))); pud = wet * smoothstep(.52, .66, texture2D(wNoise, vGiP.xz * .043).r * .75 + texture2D(wNoise, vGiP.xz * .19).g * .25) * step(.95, abs(fn.y)); 
+ float pud = 0.; if (wet > 0.) { vec3 fn = normalize(cross(dFdx(vGiP), dFdy(vGiP))); pud = wet * smoothstep(.52, .66, texture2D(wNoise, vGiP.xz * .043).r * .75 + texture2D(wNoise, vGiP.xz * .19).g * .25) * step(.95, abs(fn.y)); 
  #ifdef PUDDLE
   pud *= puddleOk;
  #endif
@@ -58,7 +58,7 @@ const PUDDLE_N = `
 #endif
 `;
 function outMat(m) { // everything lit by the sky: weathering, puddles, and reflections of what is really there
-  const own = Object.hasOwn(m, 'onBeforeCompile') ? m.onBeforeCompile : null; if (own && m.name !== 'terrain') return;
+  const own = Object.hasOwn(m, 'onBeforeCompile') ? m.onBeforeCompile : null; if (own && !/^(terrain|blade|iwin|pooltile)$/.test(m.name)) return;
   m.onBeforeCompile = function (q, r) {
     own?.call(this, q, r); Object.assign(q.uniforms, RF); RF_VERT(q);
     q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>' + RF_PARS).replace('#include <color_fragment>', '#include <color_fragment>' + WEATHER).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + PUDDLE).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + PUDDLE_N)
@@ -118,14 +118,14 @@ const carShade = (e, i, on) => { const q = e.spot?.[i]; if (!q?.b.g) return; con
 /* ---------- skip the furniture and people of rooms that cannot be seen from here ---------- */
 const VS = { d: null, by: [], key: '' };
 function loadVis() { if (!window.VIS) return; VS.d = Uint8Array.from(atob(VIS.d), c => c.charCodeAt(0)); statics.traverse(m => { const r = m.userData.room; if (r !== undefined && r >= 0) (VS.by[r] ||= []).push(m); }); for (const p of CREW) if (!p.way) p.roomId = ROOMS.findIndex(r => !r.out && Math.abs(r.y - p.y) < .5 && inPoly(PM(r.q), p.x, p.z)); }
-const roomSeen = (r, p) => { if (!VS.d) return true; const V = VIS, i = Math.floor((p.x - V.o[0]) / V.c), k = Math.floor((p.z - V.o[1]) / V.c); if (i < 0 || k < 0 || i >= V.n[0] || k >= V.n[1]) { const q = ROOMS[r].ctr; return Math.hypot(q[0] - p.x, q[1] - p.z) < 45; } let h = 0, b = 1e9; V.h.forEach((y, j) => { const d = Math.abs(y + 1.6 - p.y); if (d < b) { b = d; h = j; } }); return b > 1.6 || !!(VS.d[((h * V.n[1] + k) * V.n[0] + i) * V.w + (r >> 3)] >> (r & 7) & 1); };
-function cullRooms(p) { if (!VS.d) return; const k = Math.floor((p.x - VIS.o[0]) / VIS.c) + ',' + Math.floor((p.z - VIS.o[1]) / VIS.c) + ',' + Math.round(p.y * 2); if (k === VS.key) return; VS.key = k; VS.seen = ROOMS.map((r, i) => r.out || roomSeen(i, p)); VS.by.forEach((a, r) => { for (const m of a) m.visible = VS.seen[r]; }); }
+const roomSeen = (r, p) => { if (G.mode === 'title') return false; /* nobody can look into the rooms from up there */ if (!VS.d || ROOMS[r].novis) return true; const V = VIS, i = Math.floor((p.x - V.o[0]) / V.c), k = Math.floor((p.z - V.o[1]) / V.c); if (i < 0 || k < 0 || i >= V.n[0] || k >= V.n[1]) { const q = ROOMS[r].ctr; return Math.hypot(q[0] - p.x, q[1] - p.z) < 45; } let h = 0, b = 1e9; V.h.forEach((y, j) => { const d = Math.abs(y + 1.6 - p.y); if (d < b) { b = d; h = j; } }); return b > 1.6 || !!(VS.d[((h * V.n[1] + k) * V.n[0] + i) * V.w + (r >> 3)] >> (r & 7) & 1); };
+function cullRooms(p, far) { if (!VS.d) return; const k = Math.floor((p.x - VIS.o[0]) / VIS.c) + ',' + Math.floor((p.z - VIS.o[1]) / VIS.c) + ',' + Math.round(p.y * 2) + (G.mode === 'title') + G.quality; if (k === VS.key) return; VS.key = k; VS.seen = ROOMS.map((r, i) => r.out || roomSeen(i, p)); VS.by.forEach((a, r) => { const on = VS.seen[r], n = on && !far && roomNear(r, p); for (const m of a) m.visible = on && (m.userData.fine ? n : m.userData.proxy ? !n : true); }); }
 
 /* ---------- reflection probes ---------- */
 const PR = { cube: null, room: null, spot: null, q: [], light: '' };
 function probeInit() { const c = new THREE.CubeCamera(.08, 900, cubeRT(4)); c.coordinateSystem = renderer.coordinateSystem; c.updateCoordinateSystem(); PR.cube = c; const n = TOUCH ? 128 : 256; PR.r = [cubeRT(TOUCH ? 64 : 128), cubeRT(TOUCH ? 64 : 128)]; PR.o = [cubeRT(n), cubeRT(n)]; for (const r of ROOMS) { const p = PM(r.q); r.ctr = [p.reduce((s, a) => s + a[0] / p.length, 0), p.reduce((s, a) => s + a[1] / p.length, 0)]; } }
 function shootFace(j) { // one of the six directions; hides what should not be mirrored
-  const hide = [skyBall === undefined ? null : null, pin, G.car?.g].filter(o => o?.visible); hide.forEach(o => o.visible = false); const rt = renderer.getRenderTarget(), k = VS.key; if (VS.d) { VS.key = ''; cullRooms(j.at); } const sky = skyBall.position.clone(); skyBall.position.copy(j.at); skyBall.updateMatrixWorld(true);
+  const hide = [skyBall === undefined ? null : null, pin, G.car?.g].filter(o => o?.visible); hide.forEach(o => o.visible = false); const rt = renderer.getRenderTarget(), k = VS.key; if (VS.d) { VS.key = ''; cullRooms(j.at, true); } const sky = skyBall.position.clone(); skyBall.position.copy(j.at); skyBall.updateMatrixWorld(true);
   PR.cube.position.copy(j.at); PR.cube.updateMatrixWorld(true); renderer.setRenderTarget(j.rt, j.f); renderer.clear(); renderer.render(scene, PR.cube.children[j.f]); renderer.setRenderTarget(rt); skyBall.position.copy(sky); skyBall.updateMatrixWorld(true); hide.forEach(o => o.visible = true); if (VS.d) { VS.key = ''; cullRooms(cam.position); }
 }
 function ceilingOver(r) { let y = r.l === 2 ? r.y + 4 : r.y + 3; for (const c of CEILS) if (c.y > r.y + 1.8 && c.y < y + 1 && inPoly(PM(c.p), ...r.ctr)) y = Math.min(y, c.y); return y; }
@@ -143,9 +143,10 @@ function probes(dt, all) { // one direction per frame, so that it never stutters
 }
 
 /* ---------- soft shading in corners, from the depth of the picture itself instead of drawing everything twice ---------- */
-const AOK = () => G.quality > 1 && !TOUCH ? .75 : .5;
+const AOK = () => G.quality > 1 ? .5 : .4;
 function fastAO() {
   const rts = [composer.renderTarget1, composer.renderTarget2]; rts[0].samples = 0; rts[1].samples = 4; rts[1].depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); const main = rts[1];
   gtao.setGBuffer(main.depthTexture); const S = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => S(Math.ceil(w * AOK()), Math.ceil(h * AOK()));
-  const R = composer.render.bind(composer); composer.render = dt => { composer.readBuffer = main; composer.writeBuffer = rts[0]; R(dt); };
+  const R = composer.render.bind(composer); gtao.output = -1; gtao.needsSwap = false; const BR = bloom.render.bind(bloom), none = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }); renderer.initRenderTarget(none); none.texture = main.texture; bloom.render = (r, w, b, dt, m) => BR(r, w, none, dt, m); // its last step, adding the glow to the picture, goes nowhere: the last pass does that
+  composer.render = dt => { composer.readBuffer = main; composer.writeBuffer = rts[0]; R(dt); };
 }
