@@ -1,6 +1,6 @@
 /* Chat, whispers, the scoreboard, and the "What's new" screen. */
 const CHAT = { on: false, lines: [], off: false, bub: null };
-const NEWS = '2026-12-29d';
+const NEWS = '2026-12-29e';
 try { CHAT.off = localStorage.getItem('gr3chat') === 'off'; } catch { }
 const tidy = s => String(s ?? '').replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim().slice(0, 140);
 function say(name, text, cls = '') { // name empty: a line from the game itself

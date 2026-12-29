@@ -1,7 +1,7 @@
 /* Your day survives a refresh: tasks, ducks, rooms, the clock, the weather and where you stand are kept in this browser (localStorage), nowhere else. "Start over" in the pause menu throws them away. */
 const SAVE = { key: 'gr3day', at: null, t: 0, off: false };
 function saveDay() {
-  if (SAVE.off || !G.started || inGame()) return; const foot = !G.dead && !FB.beat && !G.ride && Number.isFinite(G.x); if (foot) SAVE.at = [G.x, G.y, G.z, G.yaw, G.pitch].map(a => +a.toFixed(3));
+  if (SAVE.off || !G.started || inGame()) return; const foot = !G.dead && !held() && !G.ride && Number.isFinite(G.x); if (foot) SAVE.at = [G.x, G.y, G.z, G.yaw, G.pitch].map(a => +a.toFixed(3));
   try { localStorage.setItem(SAVE.key, JSON.stringify({ v: 1, task: G.task, ducks: [...G.ducks], seen: [...G.seen], t: Math.round(G.t), won: !!G.won, tod: G.tod, rain: !!G.rain, mute: !!G.mute, calm: !!FB.off, caught: FB.caught || 0, scale: G.scale, q: G.quality, at: SAVE.at })); } catch { }
 }
 function loadDay() { // true when there was a day to go on with

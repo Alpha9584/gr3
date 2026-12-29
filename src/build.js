@@ -102,7 +102,8 @@ function indoors() {
   return L;
 }
 function farmIndoors(f) { // the same for the rooms of another farm, up to the ceiling above each
-  const L = []; for (const r of ROOMS) if (r.farm === f.id && !r.out) { const p = PM(r.q).map(a => new THREE.Vector2(...a)), y1 = Math.min(r.y + 6, ...f.ceils.map(c => c[0]).filter(y => y > r.y + 1.8)); if (THREE.ShapeUtils.isClockWise(p)) p.reverse(); for (const t of THREE.ShapeUtils.triangulateShape(p, [])) L.push(prism(t.map(i => [p[i].x, p[i].y]), r.y - .02, y1 + .02)); }
+  FM = f.fit; const C = f.ceils.map(c => [c[0], PM(c[1])]); FM = null;
+  const L = []; for (const r of ROOMS) if (r.farm === f.id && !r.out) { const p = PM(r.q).map(a => new THREE.Vector2(...a)), mx = p.reduce((s, a) => s + a.x / p.length, 0), mz = p.reduce((s, a) => s + a.y / p.length, 0), y1 = Math.min(r.y + 6, ...C.filter(c => c[0] > r.y + 1.8 && inPoly(c[1], mx, mz)).map(c => c[0])); if (THREE.ShapeUtils.isClockWise(p)) p.reverse(); for (const t of THREE.ShapeUtils.triangulateShape(p, [])) L.push(prism(t.map(i => [p[i].x, p[i].y]), r.y - .02, y1 + .02)); }
   return L;
 }
 function prism(t, y0, y1, roof) { // three upright planes, a floor and a top; the inside is where every distance is positive

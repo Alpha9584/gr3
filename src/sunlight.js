@@ -97,13 +97,13 @@ function movers(fresh) {
 function moverStep(dt) {
   selfBody(dt); const A = MOVE.list = [], p = cam.position, me = MOVE.self; MOVE.due = true; if (G.mode === 'title' || G.mode === 'load' || G.rain) return;
   const near = [], add = (o, r, up, y) => { const d = Math.hypot(o.position.x - p.x, o.position.z - p.z); if (d < CAS[0].half + 1 && Math.abs(o.position.y - p.y) < 7) near.push([d, [o, r, up]]); };
-  if (me?.on) add(me.g, 1.3, .95); for (const q of CREW) if (!q.hide && q.g.visible && (q.g.parent || q.outdoor && !q.boss && !q.net)) add(q.g, q.act === 'sit' ? 1.1 : 1.3, q.swim ? 0 : .95);
+  if (me?.on) add(me.g, 1.3, .95); for (const q of CREW) if (!q.hide && q.g.visible && (q.g.parent || q.outdoor && !q.boss && !q.net)) add(q.g, q.down ? 2.1 : q.act === 'sit' && !q.loose ? 1.1 : 1.3, q.swim || q.down ? .1 : .95);
   if (inCar()?.g) add(inCar().g, 2.7, .7); for (const o of NET.others.values()) if (o.car?.g && o.car !== inCar()) add(o.car.g, 2.7, .7);
   near.sort((a, b) => a[0] - b[0]); for (const n of near.slice(0, TOUCH ? 4 : 10)) A.push(n[1]);
 }
 /* your own body: never drawn, only its shadow is. It is the colleague that the other players see */
 function selfBody(dt) {
-  const on = (G.mode === 'play' || G.mode === 'map' || G.mode === 'pause') && !G.dead && !FB.beat && !inCar() && !G.swim && !G.shuttle; let s = MOVE.self; if (!on) { if (s) { s.on = false; s.spot.visible = false; } return; }
+  const on = (G.mode === 'play' || G.mode === 'map' || G.mode === 'pause') && !G.dead && !held() && !inCar() && !G.swim && !G.shuttle; let s = MOVE.self; if (!on) { if (s) { s.on = false; s.spot.visible = false; } return; }
   const K = Object.keys(PEEPS).filter(k => !SPECIAL.test(k) && (!NET.sex || PEEPS[k].sex === NET.sex)), kind = isBoss(NET.id) ? 'Fabien' : roleOf(NET.name)?.kind || K[NET.id % K.length];
   if (!s || s.kind !== kind) { if (s) scene.remove(s.spot); s = MOVE.self = person(kind, 'walk', G.x, G.y, G.z, 0, true); CREW.splice(CREW.indexOf(s), 1); s.spot = s.g.children[1]; s.g.remove(s.spot); scene.add(s.spot); striding(s); }
   s.on = true; Object.assign(s, { x: G.x, y: G.y, z: G.z, ry: G.yaw + Math.PI }); s.g.position.set(s.x, s.y, s.z); s.g.rotation.y = s.ry; stride(s, dt, G.mode === 'play' ? Math.hypot(G.sx || 0, G.sz || 0) : 0); if (G.low > .5) crouch(s);
