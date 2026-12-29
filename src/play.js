@@ -3,9 +3,12 @@
 /* ---------- driving ---------- */
 const FLEET = []; let engine;
 function buildFleet() { // every parked Odoo car can be taken; it leaves its instanced mesh the first time you get in
-  for (const v of INST.values()) if (/^car(Odoo|Rust)/.test(v.name)) v.a.forEach((a, i) => FLEET.push({ x: a[0], y: a[1], z: a[2], r: a[3], v: 0, steer: 0, set: v, i }));
+  for (const v of INST.values()) if (/^car(Odoo|Rust|Wreck)/.test(v.name)) v.a.forEach((a, i) => FLEET.push({ x: a[0], y: a[1], z: a[2], r: a[3], v: 0, steer: 0, set: v, i }));
+  FLEET.sort((a, b) => isWreck(a) - isWreck(b)); // the wrecks last
   plugFleet();
 }
+const isWreck = c => c.set.name.startsWith('carWreck'), topSpeed = c => isWreck(c) ? 25 : TOP;
+const fromMid = (x, z) => Math.hypot(inLLN(x) ? x - LX : x, z); // the map ends 590 m from its middle, and Louvain-la-Neuve has its own
 const carAxis = c => [Math.cos(c.r), -Math.sin(c.r)];
 function carInside(x, z, r, y, L) { // how deep the car is in walls and trunks: two turned boxes overlap when they do so along all four of their axes
   const c = Math.cos(r), s = -Math.sin(r), hl = 1.95 * L + .2, hb = .88, seen = new Set(); let sum = 0;
@@ -16,14 +19,14 @@ function carInside(x, z, r, y, L) { // how deep the car is in walls and trunks: 
 }
 function carHits(x, z, r, y) { // more than 0: the car touches something. It counts more the deeper the car is, so that you can always back out
   const c = Math.cos(r), s = -Math.sin(r); const L = G.car ? KIND[G.car.set.name].coll[0] / 2.24 : 1; let n = carInside(x, z, r, y, L);
-  for (const a of [-1.95 * L, -.95 * L, 0, .95 * L, 1.95 * L]) for (const b of [-.66, .66]) { const px = x + c * a - s * b, pz = z + s * a + c * b, f = floorAt(px, pz, y + .1, .35); if (f < y - .55 && inPoly(OUTM, px, pz) || Math.hypot(px, pz) > 590) n++; }
+  for (const a of [-1.95 * L, -.95 * L, 0, .95 * L, 1.95 * L]) for (const b of [-.66, .66]) { const px = x + c * a - s * b, pz = z + s * a + c * b, f = floorAt(px, pz, y + .1, .35); if (f < y - .55 && inPoly(OUTM, px, pz) || fromMid(px, pz) > 590) n++; }
   for (const t of TR.c || []) { const dx = t.x - x, dz = t.z - z, u = dx * c + dz * s, w = -dx * s + dz * c; if (Math.abs(u) < 4.4 && Math.abs(w) < 1.9) n += 24.4 - Math.abs(u); } // counts more the deeper you are, so you can back out but not push through
   for (const p of CREW) if (!(p.boss && FB.off) && !p.net?.ride && !(p.outdoor && !p.way && G.rain) && Math.abs(p.y - y) < 1.2) { const dx = p.x - x, dz = p.z - z, u = dx * c + dz * s, w = -dx * s + dz * c; if (Math.abs(u) < 2.8 && Math.abs(w) < 1.35) n += 20; }
   return n;
 }
 /* a walker about to step into a car that has been moved */
 const carInWay = (x, z, y) => FLEET.some(c => { if (!c.g || Math.abs(c.y - y) > 1.2) return false; const [ax, az] = carAxis(c), dx = x - c.x, dz = z - c.z; return Math.abs(dx * ax + dz * az) < 2.6 && Math.abs(-dx * az + dz * ax) < 1.4; });
-function freeCollider(c) { const k = COL.find(k => Math.abs(k.cx - c.x) < .02 && Math.abs(k.cz - c.z) < .02 && k.hw > 2); if (k) { k.cx = k.cz = 1e4; k.y0 = k.y1 = -99; } }
+function freeCollider(c) { const k = COL.find(k => Math.abs(k.cx - c.x) < .02 && Math.abs(k.cz - c.z) < .02 && k.hw > 1.5); if (k) { k.cx = k.cz = 1e4; k.y0 = k.y1 = -99; } }
 function ownBody(c) {
   unplug(c);
   if (!c.g) { // swap the instance for a car of its own
@@ -37,7 +40,7 @@ function enterCar(c) {
   ownBody(c);
   freeCollider(c); c.g.traverse(m => m.castShadow = false); c.v = 0; c.u = 0; c.steer = 0; c.out = 0; c.marks = null; c.pitch ??= 0; c.gear = 1; c.rpm = 0; c.d = 0; c.camYaw = undefined; G.car = c; document.body.classList.add('driving'); G.yaw = c.r - HP; G.pitch = -.12; G.amp = 0; G.shadow = null; sfx('door', .5);
   if (AC && !engine) { const o = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain(); o.type = 'sawtooth'; o2.type = 'triangle'; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(master); o.start(); o2.start(); engine = { o, o2, g, f }; }
-  toast('Company car', TOUCH ? 'Left thumb drives. (P) is the handbrake, next to it is the horn.' : 'W A S D to drive, Space for the handbrake, H for the horn, E to get out.');
+  if (isWreck(c)) toast('Wrecked car', 'It still runs, more or less. ' + (TOUCH ? 'Left thumb drives.' : 'W A S D to drive, E to get out.')); else toast('Company car', TOUCH ? 'Left thumb drives. (P) is the handbrake, next to it is the horn.' : 'W A S D to drive, Space for the handbrake, H for the horn, E to get out.');
 }
 function besideCar(c) { // a free spot next to the car
   const [ax, az] = carAxis(c); for (const [a, b] of [[.2, -1.35], [.2, 1.35], [-2.6, 0], [2.6, 0], [-1.5, -1.5], [-1.5, 1.5], [1.5, -1.5], [1.5, 1.5], [-3.2, 0], [3.2, 0], [0, -2.4], [0, 2.4], [-2.5, -2.2], [2.5, 2.2]]) { const x = c.x + ax * a - az * b, z = c.z + az * a + ax * b, [rx, rz] = resolve(x, z, c.y), f = floorAt(x, z, c.y + .2); if (Math.hypot(rx - x, rz - z) < .05 && Math.abs(f - c.y) < .5) return [x, z, f]; } return null;
@@ -50,10 +53,10 @@ function leaveCar(force) {
 }
 const TOP = 50; // m/s: 180 km/h
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
-function drive(dt) { const c = G.car, v0 = c.v, r0 = c.r; c.soft = !(G.paved?.(c.x, c.z) || nearRoad(c.x, c.z, .4) || farmPaved(c.x, c.z) || inPoly(OUTM, c.x, c.z)); c.jolt = Math.max(0, (c.jolt || 0) - dt * 3); const n = Math.max(1, Math.ceil(Math.hypot(G.car.v, G.car.u || 0) * dt / .25)); for (let i = 0; i < n; i++) driveStep(dt / n); if (dt > 0) sway(c, dt, c.v * angle(c.r - r0) / dt, (c.v - v0) / dt); chase(c, dt, angle(c.r - r0)); motor(c, dt); skid(G.car, dt); $('speed').innerHTML = '<b>' + Math.round(Math.hypot(G.car.v, G.car.u) * 3.6) + '</b> km/h'; } // small steps, so a fast car cannot jump through a wall
+function drive(dt) { const c = G.car, v0 = c.v, r0 = c.r; c.soft = !(G.paved?.(c.x, c.z) || nearRoad(c.x, c.z, .4) || farmPaved(c.x, c.z) || inPoly(OUTM, c.x, c.z)); c.jolt = Math.max(0, (c.jolt || 0) - dt * 3); const n = Math.max(1, Math.ceil(Math.hypot(G.car.v, G.car.u || 0) * dt / .25)); for (let i = 0; i < n; i++) driveStep(dt / n); if (dt > 0) sway(c, dt, c.v * angle(c.r - r0) / dt, (c.v - v0) / dt); chase(c, dt, angle(c.r - r0)); motor(c, dt); skid(G.car, dt); if (isWreck(c)) steam(c, dt); $('speed').innerHTML = '<b>' + Math.round(Math.hypot(G.car.v, G.car.u) * 3.6) + '</b> km/h'; } // small steps, so a fast car cannot jump through a wall
 function driveStep(dt) {
   const c = G.car, k = G.keys; let go = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), st = (k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0); if (G.joy) { go = -G.joy[1]; st = -G.joy[0]; }
-  const hb = !!k.Space, brake = go * c.v < 0; if (hb) { go *= .75; c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), (Math.abs(c.u) > 2 ? 2 : 9) * dt); } /* the handbrake locks the rear wheels */ c.v += go * (brake ? c.soft ? 11 : 20 : go > 0 ? (c.soft ? 6 : 9.5) * (1 - (c.v / TOP) ** 2) + .4 : 5) * dt; if (c.soft) c.v -= c.v * Math.abs(c.v) * .0075 * dt; /* grass and mud hold the car back */ if (!go) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 2.2 * dt); const R = Math.hypot(c.x, c.z), [hx, hz] = carAxis(c), edge = (c.x * hx + c.z * hz) * c.v > 0 ? Math.sqrt(26 * Math.max(.5, 584 - R)) : TOP; c.v = Math.max(-Math.min(9, edge), Math.min(TOP, edge, c.v)); /* slows before the end of the map */ { const rate = (st * c.steer < 0 ? 9 : st ? 3.6 : 6) / (1 + Math.abs(c.v) * .012); c.steer += Math.max(-rate * dt, Math.min(rate * dt, st - c.steer)); } /* the wheel turns in slowly and comes back faster */
+  const hb = !!k.Space, brake = go * c.v < 0; if (hb) { go *= .75; c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), (Math.abs(c.u) > 2 ? 2 : 9) * dt); } /* the handbrake locks the rear wheels */ c.v += go * (brake ? c.soft ? 11 : 20 : go > 0 ? (c.soft ? 6 : 9.5) * (1 - (c.v / topSpeed(c)) ** 2) + .4 : 5) * dt; if (c.soft) c.v -= c.v * Math.abs(c.v) * .0075 * dt; /* grass and mud hold the car back */ if (!go) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 2.2 * dt); const R = fromMid(c.x, c.z), [hx, hz] = carAxis(c), edge = ((inLLN(c.x) ? c.x - LX : c.x) * hx + c.z * hz) * c.v > 0 ? Math.sqrt(26 * Math.max(.5, 584 - R)) : TOP; c.v = Math.max(-Math.min(9, edge), Math.min(topSpeed(c), edge, c.v)); /* slows before the end of the map */ { const rate = (st * c.steer < 0 ? 9 : st ? 3.6 : 6) / (1 + Math.abs(c.v) * .012); c.steer += Math.max(-rate * dt, Math.min(rate * dt, st - c.steer)); } /* the wheel turns in slowly and comes back faster */
   const K = KIND[c.set.name], wb = K.ax[0] - K.ax[1], grip = Math.atan((15 + Math.abs(c.v) * .35) * wb / Math.max(1, c.v * c.v)), ang = c.steer * Math.min(.58, grip); /* the faster you go, the less the wheels turn */ const dr = c.v * Math.tan(ang) / wb * dt * (hb && c.v > 4 ? 1.35 : 1), [ax, az] = [Math.cos(c.r + dr), -Math.sin(c.r + dr)]; let r = c.r + dr;
   // the car turns, but its movement lags behind: what is left over is sideways slide (u, to the right), which the tyres rub off
   { const v = c.v, s = Math.abs(c.u); c.v = v * Math.cos(dr) - c.u * Math.sin(dr); c.u = v * Math.sin(dr) + c.u * Math.cos(dr); const hold = (hb ? .9 : 6.5 + 20 / (1 + Math.abs(v))) * (c.soft ? .5 : 1) + (s > Math.abs(v) ? 6 : 0), was = Math.abs(c.u); c.u *= Math.exp(-hold * dt); if (go > 0 && c.v > 0) c.v += (was - Math.abs(c.u)) * .7 * Math.min(1, was / Math.max(1, c.v)); /* with your foot down, the tyres turn half the slide back into speed */ if (Math.abs(c.u) < .02) c.u = 0; c.hb = hb; }
@@ -108,6 +111,9 @@ function skid(c, dt) {
   if (AC && !SKID.snd) { const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = noise; s.loop = true; f.type = 'bandpass'; f.frequency.value = 950; f.Q.value = 5; g.gain.value = 0; s.connect(f).connect(g).connect(master); s.start(); SKID.snd = { f, g }; }
   if (SKID.snd) { SKID.snd.g.gain.value = G.mute ? 0 : k * .42; SKID.snd.f.frequency.value = 780 + Math.min(30, V) * 14; }
 }
+function steam(c, dt) { // a wreck smokes from under the bonnet
+  c.steam = (c.steam || 0) - dt; if (c.steam > 0) return; c.steam = .14; const p = SKID.puffs.reduce((a, b) => a.a > b.a ? a : b), [ax, az] = carAxis(c); p.a = 0; p.k = .8; p.s.position.set(c.x + ax * 1.35, c.y + 1, c.z + az * 1.35);
+}
 function smoke(dt) { for (const p of SKID.puffs) { if (p.a > 1.3) { p.s.visible = false; continue; } p.a += dt; p.s.visible = true; p.s.position.y += dt * .5; p.s.scale.setScalar(.6 + p.a * 2); p.s.material.opacity = Math.max(0, .34 * p.k * (1 - p.a / 1.3)) * (G.tod === 'night' ? .25 : 1); } }
 function carQuiet() { if (engine) { engine.g.gain.cancelScheduledValues(0); engine.g.gain.value = 0; } if (SKID.snd) SKID.snd.g.gain.value = 0; }
 function carCam() {
@@ -128,7 +134,7 @@ function talkTo(p) {
 }
 function extraUse() { // called when nothing more important is in reach
   { const r = rideUse(); if (r) return r; }
-  if (!playing('boss')) { const c = FLEET.filter(c => !c.by && Math.abs(c.y - G.y) < 1.1 && Math.hypot(c.x - G.x, c.z - G.z) < 5).map(c => { const [ax, az] = carAxis(c), dx = G.x - c.x, dz = G.z - c.z; return [Math.hypot(Math.max(0, Math.abs(dx * ax + dz * az) - 2.1), Math.max(0, Math.abs(-dx * az + dz * ax) - .9)), c]; }).sort((a, b) => a[0] - b[0])[0]; /* how far you are from the bodywork, not from the middle of the car */ if (c && c[0] < 1.35) return c[1].plug ? ['Unplug the car', () => unplug(c[1], true)] : [c[1].set.name === 'carRust' ? 'Drive the old BMW' : 'Drive the car', () => enterCar(c[1])]; }
+  if (!playing('boss')) { const c = FLEET.filter(c => !c.by && Math.abs(c.y - G.y) < 1.1 && Math.hypot(c.x - G.x, c.z - G.z) < 5).map(c => { const [ax, az] = carAxis(c), dx = G.x - c.x, dz = G.z - c.z; return [Math.hypot(Math.max(0, Math.abs(dx * ax + dz * az) - 2.1), Math.max(0, Math.abs(-dx * az + dz * ax) - .9)), c]; }).sort((a, b) => a[0] - b[0])[0]; /* how far you are from the bodywork, not from the middle of the car */ if (c && c[0] < 1.35) return c[1].plug ? ['Unplug the car', () => unplug(c[1], true)] : [c[1].set.name === 'carRust' ? 'Drive the old BMW' : isWreck(c[1]) ? 'Drive the wreck' : 'Drive the car', () => enterCar(c[1])]; }
   { const a = arcUse() || lunchUse(); if (a) return a; }
   let b = null, bd = 1.7; for (const p of CREW) { if (p.boss || !p.g.parent || Math.abs(p.y - G.y) > .6) continue; const dx = p.x - G.x, dz = p.z - G.z, d = Math.hypot(dx, dz); if (d < bd && (-dx * Math.sin(G.yaw) - dz * Math.cos(G.yaw)) / d > .6) { bd = d; b = p; } } return b && (b.net ? ['Say hello to ' + b.net.name, () => { NET.ws?.send(JSON.stringify({ t: 'h', to: b.net.id })); toast('You', 'say hello to ' + b.net.name + '.'); }] : ['Say hello', () => talkTo(b)]);
 }
