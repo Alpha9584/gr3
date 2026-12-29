@@ -101,6 +101,10 @@ function indoors() {
   for (const r of ROOMS) if (!r.out && !r.farm) { const p = PM(r.q), m = p.reduce((s, a) => [s[0] + a[0] / 4, s[1] + a[1] / 4], [0, 0]); add(p.map(a => [a[0] + Math.sign(a[0] - m[0]) * .06, a[1] + Math.sign(a[1] - m[1]) * .06]), r.y - .02, r.l === 2 || r.y > 4 ? r.y + 4 : r.y + 2.7, r.l === 2 ? 'B' : r.y > 4 && r.w === 'D' ? 'D' : null); }
   return L;
 }
+function farmIndoors(f) { // the same for the rooms of another farm, up to the ceiling above each
+  const L = []; for (const r of ROOMS) if (r.farm === f.id && !r.out) { const p = PM(r.q).map(a => new THREE.Vector2(...a)), y1 = Math.min(r.y + 6, ...f.ceils.map(c => c[0]).filter(y => y > r.y + 1.8)); if (THREE.ShapeUtils.isClockWise(p)) p.reverse(); for (const t of THREE.ShapeUtils.triangulateShape(p, [])) L.push(prism(t.map(i => [p[i].x, p[i].y]), r.y - .02, y1 + .02)); }
+  return L;
+}
 function prism(t, y0, y1, roof) { // three upright planes, a floor and a top; the inside is where every distance is positive
   const pl = t.map((a, i) => { const b = t[(i + 1) % 3], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, 0, dx / l, -(-dz * a[0] + dx * a[1]) / l]; }); pl.push([0, 1, 0, -y0], [0, -1, 0, y1]);
   const X = t.map(a => a[0]), Z = t.map(a => a[1]); return { pl, roof, b: [Math.min(...X), Math.max(...X), y0, y1, Math.min(...Z), Math.max(...Z)] };
@@ -114,11 +118,11 @@ function cut(poly, P, d, grow) {
   return { q, rest };
 }
 function insideOut() {
-  const IN = indoors(), YARD = [], f = PM(COURT).map(a => new THREE.Vector2(...a)); if (THREE.ShapeUtils.isClockWise(f)) f.reverse(); for (const t of THREE.ShapeUtils.triangulateShape(f, [])) YARD.push(prism(t.map(i => [f[i].x, f[i].y]), -.4, 3.25));
+  const FIN = {}; let IN = indoors(); const HOME_IN = IN, YARD = [], f = PM(COURT).map(a => new THREE.Vector2(...a)); if (THREE.ShapeUtils.isClockWise(f)) f.reverse(); for (const t of THREE.ShapeUtils.triangulateShape(f, [])) YARD.push(prism(t.map(i => [f[i].x, f[i].y]), -.4, 3.25));
   const inside = (x, y, z) => IN.some(P => x > P.b[0] && x < P.b[1] && y > P.b[2] && y < P.b[3] && z > P.b[4] && z < P.b[5] && P.pl.every(([a, b, c, w]) => a * x + b * y + c * z + w > 0));
-  const work = [...buckets.values()].filter(b => /^(e|i|zinc|xbrick|grime|slate|xwood)$/.test(b.m) && !/^[FL]/.test(b.zone)).map(b => [b, b.p, b.n, b.u, b.i]); for (const [b] of work) Object.assign(b, { p: [], n: [], u: [], i: [] });
+  const work = [...buckets.values()].filter(b => /^(e|i|zinc|xbrick|grime|slate|xwood)$/.test(b.m) && (!/^[FL]/.test(b.zone) || /^F\d$/.test(b.zone) && /^(e|grime)$/.test(b.m))).map(b => [b, b.p, b.n, b.u, b.i]); for (const [b] of work) Object.assign(b, { p: [], n: [], u: [], i: [] });
   const put = (m, b, q, n) => { const B = bucket(m, b.zone), k = B.p.length / 3, s = MAT[b.m].userData.metres / MAT[m].userData.metres; for (const v of q) { B.p.push(v[0], v[1], v[2]); B.n.push(...n(v)); B.u.push(v[3] * s, v[4] * s); } for (let i = 2; i < q.length; i++) B.i.push(k, k + i - 1, k + i); };
-  for (const [b, p, n, u, ix] of work) {
+  for (const [b, p, n, u, ix] of work) { const far = /^F(\d)/.exec(b.zone); IN = far ? FIN[far[1]] ||= farmIndoors(FARMS.find(f => f.id === +far[1])) : HOME_IN;
     const at = i => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2], u[i * 2], u[i * 2 + 1]], N = i => [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]], keep = new Map(), whole = i => { let k = keep.get(i); if (k === undefined) { k = b.p.length / 3; keep.set(i, k); b.p.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); b.n.push(...N(i)); b.u.push(u[i * 2], u[i * 2 + 1]); } return k; };
     for (let t = 0; t < ix.length; t += 3) {
       const T = [ix[t], ix[t + 1], ix[t + 2]], tri = T.map(at), a = N(T[0]), wall = b.m === 'e' || b.m === 'i', side = Math.abs(a[1]) < .5, d = wall && side ? [a[0] * .3, a[2] * .3] : [0, 0], G = wall && side ? .1 : 0; /* the plan of a floor may end a hand short of the wall */ let left = [tri], touched = false;

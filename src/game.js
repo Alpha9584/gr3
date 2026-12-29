@@ -6,7 +6,7 @@ const EYE = 1.66, RAD = .27;
 
 /* ---------- light and sky ---------- */
 const TOD = {
-  day: { sun: '#ffeac6', si: 10.5, dir: [.62, .72, .55], kx: 1.4, ki: .95, bg: 1.05, exp: 1, fog: '#b9cfe2', fd: .0009, mist: 0, cloud: .75, look: [.5, 1.14, .22, [.98, .99, 1.02], [1.04, 1.01, .95]], glow: .24, lamp: 2.2, vel: 2.4, room: ['#fffaf0', 4.2, '#dfe9f5'] },
+  day: { sun: '#ffeac6', si: 7.5, dir: [.62, .72, .55], kx: 1.4, ki: .95, bg: 1.05, exp: 1, fog: '#b9cfe2', fd: .0009, mist: 0, cloud: .75, look: [.5, 1.14, .22, [.98, .99, 1.02], [1.04, 1.01, .95]], glow: .24, lamp: 2.2, vel: 2.4, room: ['#fffaf0', 4.2, '#dfe9f5'] },
   dusk: { sun: '#ff9a45', si: 8.5, dir: [-.93, .25, -.3], kx: .5, ki: .85, bg: 1, exp: 1.05, fog: '#d8a078', fd: .0014, mist: .004, cloud: .35, look: [.5, 1.24, .42, [.9, .97, 1.12], [1.03, 1, .95]], glow: .3, lamp: 4.5, vel: 1.1, room: ['#ffe9c8', 4, '#e4c9b8'] },
   night: { sun: '#8fb4ff', si: .9, dir: [.62, .5, -.55], kx: .22, ki: .72, bg: .17, exp: 1.12, fog: '#101c33', fd: .0022, mist: .003, cloud: .5, look: [.25, 1.25, .6, [.88, .98, 1.18], [1.03, 1, .95]], glow: .4, lamp: 7, vel: .05, room: ['#ffdfb0', 4, '#8a7a68'] }
 };
