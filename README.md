@@ -14,13 +14,19 @@ Open `index.html` in Chrome (tested). Other recent browsers with WebGL 2 should 
 - `src/windows.js`: the rooms behind the village windows, and the light in the pool
 - `src/real.js`: weathering, reflections, contact shadows, skipping rooms that cannot be seen
 - `src/roads.js`: public roads, village, cars, traffic
-- `src/sites.js`: Farm 1 and Farm 2 as fenced building sites
+- `src/farmplans.js`: the plans of Farm 1 and Farm 2 as numbers; `src/farms.js`: builds them and decides what is drawn from how far
+- `src/llnplans.js`: the plans of LLN 1 and LLN 2 in Louvain-la-Neuve, 4 km east of the farms in the game; `src/lln.js`: the land, roads, car parks and motorway round them
 - `src/life.js`: baked indoor light, people, rain, recorded sounds
 - `src/mood.js`: dust in the evening sun, fireflies, birds, lightning
 - `tools/trees/`: makes `assets/leaves.js`: pictures of twigs, bed plants and lawn. `twigs.py` makes the twigs of the trees
 - `tools/models.mjs`: makes `assets/more.js`: furniture, plants and small objects from Poly Haven models (CC0)
+- `src/furniture.js`: desks, office chairs, kitchens, toilets, bikes, arcade cabinets, and the pictures and clocks on the walls of Farm 3
+- `tools/free.py` gets the free models of the office chair, toilet, tap, sofa, bin, mouse, bike, clock and pictures. `tools/models2.mjs` makes `assets/more2.js` from them
 - `tools/sky.py`: makes `assets/sky.js` from Poly Haven skies (CC0)
 - `src/play.js`: driving, talking, the Duck Attack arcade game
+- `src/arcade.js`: the games in the gaming rooms: Invoice Snake, Bug Breaker, table football, and which machine plays what
+- `src/garage.js`: the car yards of Farm 1 and 2: fences, chargers with cables, wrecks
+- `src/shuttle.js`: fast travel, and the Odoo shuttle bus with its passengers
 - `src/folk.js`: Youssef, Wajih, Hamza, Mark, the swimmer, the man in the kitchen, Cécile, MAO the duck man, and the rusty car
 - `src/boss.js`: Fabien. How he finds his way, what he can see, and the chase
 - `src/online.js`: other players, riding along in their cars
@@ -52,12 +58,14 @@ The surface textures in `assets/tex.js` are KTX2 files. `tools/ktx2.py` makes th
 ## Sources
 
 - Layout: the three GR3 floor plans
-- Footprint, public roads and village buildings: © OpenStreetMap contributors (ODbL). `assets/roads.js` is derived from it and is under the same licence. House heights and looks are estimates
+- Footprint, public roads and village buildings: © OpenStreetMap contributors (ODbL). `assets/roads.js` and `assets/lln.js` are derived from it and are under the same licence. House heights and looks are estimates
 - Car: Blender "Car Demo" by Mike Pan (CC0), simplified, without badges, and reshaped in `src/roads.js` into five bodies
 - Roof and ground heights, garden and parking layout: Service public de Wallonie, LiDAR 2021-2022 and orthophotos from 2021 to 2026
 - People and their movement: Microsoft Rocketbox avatars (MIT, © 2020 Microsoft). Some clothes, colours and hair were changed for this game
 - Recorded sounds: OpenGameArt contributors (CC0)
 - Materials, skies, trees, plants, furniture and small objects: Poly Haven (CC0). Lawn: ambientCG (CC0). Font: Caveat (OFL). Engine: three.js (MIT). Texture decoder: Basis Universal (Apache 2.0). Mesh simplifier: meshoptimizer (MIT). Twigs of the trees: ez-tree (MIT, copyright (c) 2024 Daniel Greenheck)
+- Office chair, sofa, waste bin, wall clock and wall pictures: Amazon Berkeley Objects, © Amazon.com, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: fewer triangles, smaller pictures, other colours
+- From Sketchfab, all [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and changed (fewer triangles, other sizes and colours): toilet ["LEVYORKCARE"](https://sketchfab.com/3d-models/7ea7b60be1a0412b87d330148229b932) by audriusm, ["Computer Mouse"](https://sketchfab.com/3d-models/836aa5c61155474fba05ec15a8a29410) by pmm, ["family bike"](https://sketchfab.com/3d-models/692d4d1536f647acb6c7f652a99ecca7) by kreems, tap ["Grohe G-36265000"](https://sketchfab.com/3d-models/d265074377ae48f0bbe1b97e206ec80f) by trendforward
 
 Indoor light in `assets/light.js` was calculated from the building in `src/plan.js`. If you move walls or windows, the light there will not follow until it is recalculated. The same goes for `assets/vis.js`, which lists the rooms visible from each spot.
 

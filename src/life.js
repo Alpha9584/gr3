@@ -8,13 +8,15 @@ async function loadLight() {
   if (L.dl) for (let i = 4; i < d.length; i++) d[i] += d[i - 4];
   { // the coffee corner by the stairs of wing B was a closed cupboard when the light was calculated: it gets the light of the hall next to it
     const [a, b] = L.n, id = (v, i) => Math.round((v - L.o[i]) / L.c), [x0, z0] = P(912, 597), [x1, z1] = P(930, 625), from = id(P(906, 0)[0], 0); for (let k = id(z0, 2); k <= id(z1, 2); k++) for (let j = id(-.2, 1); j <= id(3.1, 1); j++) for (let i = id(x0, 0); i <= id(x1, 0); i++) for (let c = 0; c < 4; c++) d[((k * b + j) * a + i) * 4 + c] = d[((k * b + j) * a + from) * 4 + c]; }
+  { // the end of the barn's east wall stood in this corner of the toilets: it gets the light of the room beside it
+    const [a, b] = L.n, id = (v, i) => Math.round((v - L.o[i]) / L.c), [x0, z0] = P(925.5, 623), [x1, z1] = P(933.5, 635), from = id(P(922, 0)[0], 0); for (let k = id(z0, 2); k <= id(z1, 2); k++) for (let j = id(-.2, 1); j <= id(5.8, 1); j++) for (let i = id(x0, 0); i <= id(x1, 0); i++) for (let c = 0; c < 4; c++) d[((k * b + j) * a + i) * 4 + c] = d[((k * b + j) * a + from) * 4 + c]; }
   lampsOn(d, L); const t = new THREE.Data3DTexture(d, ...L.n); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
   GI.giVol.value = t; GI.giO.value.set(...L.o).addScalar(-L.c / 2); GI.giS.value.set(...L.n).multiplyScalar(L.c); GI.giMax.value.set(...L.max); GI.giN.value = L.c * 1.25;
   for (const m of new Set(Object.values(MAT))) if (m.isMeshStandardMaterial && m.userData.space === 'i' && m.name !== 'iglass') lightMat(m);
 }
 /* a few rooms were baked without lamps, and the south end of the attic with a roof through it: give them the lamp light of the others */
 function lampsOn(d, L) {
-  const [a, b, c] = L.n, id = (v, i) => Math.round((v - L.o[i]) / L.c), spots = ROOMS.filter(r => !r.out && r.l >= 0).map(r => [r.q, r.y, 0]); spots.push([f1([[325, 598], [351, 598], [351, 722], [325, 722]]), 4.1, 1], [f1([[293, 668], [329, 668], [329, 722], [295, 722]]), 4.1, 1]);
+  const [a, b, c] = L.n, id = (v, i) => Math.round((v - L.o[i]) / L.c), spots = ROOMS.filter(r => !r.out && !r.farm && r.l >= 0).map(r => [r.q, r.y, 0]); spots.push([f1([[325, 598], [351, 598], [351, 722], [325, 722]]), 4.1, 1], [f1([[293, 668], [329, 668], [329, 722], [295, 722]]), 4.1, 1]);
   for (const [q0, y, force] of spots) {
     const mx = q0.reduce((s, p) => s + p[0], 0) / 4, mz = q0.reduce((s, p) => s + p[1], 0) / 4, q = PM(q0.map(([x, z]) => [x + Math.sign(x - mx) * 2.5, z + Math.sign(z - mz) * 2.5])), xs = q.map(p => p[0]), zs = q.map(p => p[1]), cells = []; for (let k = Math.max(0, id(Math.min(...zs), 2)); k <= Math.min(c - 1, id(Math.max(...zs), 2)); k++) for (let i = Math.max(0, id(Math.min(...xs), 0)); i <= Math.min(a - 1, id(Math.max(...xs), 0)); i++) if (inPoly(q, L.o[0] + i * L.c, L.o[2] + k * L.c)) cells.push([i, k]);
     const at = (i, j, k) => (k * b * a + j * a + i) * 4 + 3, h = id(y + 1.4, 1); let sum = 0; for (const [i, k] of cells) sum += d[at(i, h, k)]; if (!force && sum / cells.length > 100) continue;
@@ -27,7 +29,7 @@ function lightMat(m) {
     q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGiP;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 gq = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\n gq = instanceMatrix * gq;\n#endif\n vGiP = (modelMatrix * gq).xyz; }');
     q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\n' + RF_PARS + ' uniform float giN; uniform sampler3D giVol; uniform vec3 giO, giS; uniform vec4 giMax, giW; uniform vec3 giT;')
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
-      { vec3 gn = inverseTransformDirection(geometryNormal, viewMatrix); vec4 gv = texture(giVol, (vGiP + gn * mix(giN, .68, step(.12, abs(gn.y)) * step(abs(gn.y), .96)) - giO) / giS); gv *= gv * giMax; float g = dot(gv, giW); g = max(.06, 1.3 * g / (1. + .3 * g));
+      { vec3 gn = inverseTransformDirection(geometryNormal, viewMatrix); vec4 gv = texture(giVol, (vGiP + gn * mix(giN, .68, step(.12, abs(gn.y)) * step(abs(gn.y), .96)) - giO) / giS); vec3 gq2 = (vGiP - giO) / giS; if (gq2.x < 0. || gq2.z < 0. || gq2.x > 1. || gq2.z > 1.) gv = vec4(.2, .13, 0., .74); /* Farm 1 and 2 were never baked: the light of an ordinary room */ gv *= gv * giMax; float g = dot(gv, giW); g = max(.06, 1.3 * g / (1. + .3 * g));
         iblIrradiance *= g * giT; radiance *= mix(g, 1., .15) * giT;
         if (rOn > 0. && material.roughness < .85) { float k = rOn * inBox(vGiP, rLo, rHi, .12); if (k > 0.) { vec3 rr = wDir(reflect(-geometryViewDir, geometryNormal)); radiance = mix(radiance, boxCube(rT, vGiP, rr, rLo, rHi, rC, rLod(material.roughness)), k * smoothstep(.85, .6, material.roughness)); } } }`);
   }; m.customProgramCacheKey = () => 'gi'; // one shared program m.needsUpdate = true;
@@ -71,6 +73,7 @@ function placePeople() {
   at('Male_Adult_16', 'talk', 236, 452, 1.2, 100, false); at('Female_Adult_09', 'idle', 249, 455, 1.2, -80, false); at('Chef_Female_01', 'idle', 236, 734, 1.2, 0, false);
   // walkers go back and forth along these plan points
   for (const [k, pts, out] of WALKS) { const w = pts.map(([a, b]) => P(a, b)); person(k, 'walk', w[0][0], 0, w[0][1], 0, out, { way: w, i: 1, d: 1, pause: 0, sp: PEEPS.clips[PEEPS[k].sex + '_walk'].speed || 1.3 }); }
+  { const s = seed; for (const [k, act, x, z, y, ry] of FARMCREW) person(k, act, x, y, z, ry, false); seed = s; }
 }
 const WALKS = [['Male_Adult_02', [[398, 292], [404, 480], [410, 680]], true], ['Female_Adult_05', [[475, 282], [560, 284], [672, 286]], true], ['Male_Adult_08', [[812, 700], [700, 705], [545, 712]], false], ['Female_Adult_08', [[781, 480], [779, 400], [777, 312]], false], ['Male_Adult_16', [[470, 678], [600, 668], [760, 660]], true]];
 function crew(dt) {
@@ -94,14 +97,15 @@ function crew(dt) {
 }
 
 /* ---------- rain ---------- */
-let rainM; const dryR = [];
+let rainM; const dryR = [], RAINM = []; // one mask for each place
+function rainStep() { const u = rainM.material.uniforms, m = RAINM[farmBy(cam.position)]; u.cp.value.copy(cam.position); if (u.mk.value !== m.t) { u.mk.value = m.t; u.mo.value.set(...m.mid); u.me.value = m.E; } }
 function buildRain() {
   const n = 2600, p = new Float32Array(n * 6), e = new Float32Array(n * 2), sd = new Float32Array(n * 6); for (let i = 0; i < n; i++) { const a = [Math.random() * 26, Math.random() * 13, Math.random() * 26]; for (const k of [0, 1]) { sd.set(a, (i * 2 + k) * 3); e[i * 2 + k] = k; } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('sd', new THREE.BufferAttribute(sd, 3)); g.setAttribute('en', new THREE.BufferAttribute(e, 1));
   // a small mask of the roofs keeps the rain out of the building
-  const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const q = c.getContext('2d'), poly = (a, f) => { q.fillStyle = f; q.beginPath(); a.forEach(([x, z], i) => q[i ? 'lineTo' : 'moveTo']((x + 50) / 100 * N, (z + 50) / 100 * N)); q.closePath(); q.fill(); };
-  q.fillStyle = '#000'; q.fillRect(0, 0, N, N); poly(OUTM, '#fff'); poly(PM(COURT), '#000'); poly(PM([[262, 321], [331, 321], [340, 549], [320, 571], [331, 693], [276, 694]]), '#000'); poly(PM([[368, 181], [424, 181], [424, 262], [368, 262]]), '#fff'); poly(PM([[700, 323], [767, 322], [773, 567], [707, 567]]), '#fff'); const mk = new THREE.CanvasTexture(c); mk.flipY = false;
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: WIND, mk: { value: mk }, cp: { value: new THREE.Vector3() }, o: { value: .3 } }, vertexShader: 'attribute vec3 sd; attribute float en; uniform float t; uniform vec3 cp; uniform sampler2D mk; varying float a; void main(){ vec3 q=sd; q.y-=t*8.5; q.x+=t*.7; q=mod(q-cp+vec3(13.,4.,13.),vec3(26.,13.,26.))-vec3(13.,4.,13.)+cp; float r=texture2D(mk,(q.xz+50.)/100.).r; a=(1.-r)*(.35+.65*en)*smoothstep(13.,6.,length(q.xz-cp.xz)); q.y+=en*.28; q.x-=en*.023; gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); if(r>.5||q.y<-.1) gl_Position=vec4(2.,2.,2.,1.); }', fragmentShader: 'uniform float o; varying float a; void main(){ gl_FragColor=vec4(vec3(.78,.84,.9),a*o); }' });
+  const N = 512, mask = (mid, l, E = 100) => { const c = document.createElement('canvas'); c.width = c.height = N; const q = c.getContext('2d'); q.fillStyle = '#000'; q.fillRect(0, 0, N, N); for (const [a, f] of l) { q.fillStyle = f; q.beginPath(); a.forEach(([x, z], i) => q[i ? 'lineTo' : 'moveTo']((x - mid[0] + E / 2) / E * N, (z - mid[1] + E / 2) / E * N)); q.closePath(); q.fill(); } const t = new THREE.CanvasTexture(c); t.flipY = false; return { mid, t, E }; };
+  RAINM.push(mask([0, 0], [[OUTM, '#fff'], [PM(COURT), '#000'], [PM([[262, 321], [331, 321], [340, 549], [320, 571], [331, 693], [276, 694]]), '#000'], [PM([[368, 181], [424, 181], [424, 262], [368, 262]]), '#fff'], [PM([[700, 323], [767, 322], [773, 567], [707, 567]]), '#fff']]), ...FARMS.slice(0, 2).map(f => mask(f.mid, f.feetM.map(p => [p, '#fff']))), mask([LX - 20, 0], FARMS.slice(2).flatMap(f => f.feetM.map(p => [p, '#fff'])), 200)); const mk = RAINM[0].t;
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: WIND, mk: { value: mk }, mo: { value: new THREE.Vector2() }, cp: { value: new THREE.Vector3() }, me: { value: 100 }, o: { value: .3 } }, vertexShader: 'attribute vec3 sd; attribute float en; uniform float t; uniform vec3 cp; uniform sampler2D mk; uniform vec2 mo; uniform float me; varying float a; void main(){ vec3 q=sd; q.y-=t*8.5; q.x+=t*.7; q=mod(q-cp+vec3(13.,4.,13.),vec3(26.,13.,26.))-vec3(13.,4.,13.)+cp; float r=texture2D(mk,(q.xz-mo+me*.5)/me).r; a=(1.-r)*(.35+.65*en)*smoothstep(13.,6.,length(q.xz-cp.xz)); q.y+=en*.28; q.x-=en*.023; gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); if(r>.5||q.y<-.1) gl_Position=vec4(2.,2.,2.,1.); }', fragmentShader: 'uniform float o; varying float a; void main(){ gl_FragColor=vec4(vec3(.78,.84,.9),a*o); }' });
   rainM = new THREE.LineSegments(g, m); rainM.frustumCulled = false; rainM.visible = false; rainM.renderOrder = 8; rainM.userData.noAO = 1; scene.add(rainM);
 }
 function setRain(on) {

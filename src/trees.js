@@ -35,10 +35,10 @@ function buildTrees() {
   }
 }
 function treeStep() {
-  const p = cam.position, R = QL[G.quality].tree, o = _o;
+  const p = cam.position, R = QL[G.quality].tree, o = _o, there = inLLN(p.x); // the trees of the other town are kilometres away
   for (const s of Object.values(WOOD.sets)) {
-    if (!shareStep(s.w, i => { const [x, y, z, , sc] = s.a[i], r = R * Math.min(1, sc * 1.6); return share(Math.hypot(x - p.x, z - p.z, (y + 6 * sc - p.y) * .5), r, r * .3); })) continue;
-    const L = s.L, n = LISTS.map(() => 0); s.a.forEach(([x, y, z, ry, sc], i) => { o.position.set(x, y, z); o.scale.setScalar(sc); for (const q of listsOf(s.w.cur[i])) { o.rotation.set(0, q % 2 ? 0 : ry, 0); o.updateMatrix(); for (const m of L[q]) { m.setMatrixAt(n[q], o.matrix); if (q % 2) m.geometry.attributes.aT.setXY(n[q], ry, s.j); } if (q % 2 === 0) { s.slot[i] = [q, n[q]]; s.write(i); } n[q]++; } });
+    if (!shareStep(s.w, i => { const [x, y, z, , sc] = s.a[i], r = R * Math.min(1, sc * 1.6); return share(Math.hypot(x - p.x, z - p.z, (y + 6 * sc - p.y) * .5), r, r * .3); }) && s.there === there) continue; s.there = there;
+    const L = s.L, n = LISTS.map(() => 0); s.a.forEach(([x, y, z, ry, sc], i) => { if (inLLN(x) !== there) { s.slot[i] = null; return; } o.position.set(x, y, z); o.scale.setScalar(sc); for (const q of listsOf(s.w.cur[i])) { o.rotation.set(0, q % 2 ? 0 : ry, 0); o.updateMatrix(); for (const m of L[q]) { m.setMatrixAt(n[q], o.matrix); if (q % 2) m.geometry.attributes.aT.setXY(n[q], ry, s.j); } if (q % 2 === 0) { s.slot[i] = [q, n[q]]; s.write(i); } n[q]++; } });
     L.forEach((l, q) => { for (const m of l) { m.count = n[q]; m.visible = n[q] > 0; m.instanceMatrix.needsUpdate = true; if (q % 2) m.geometry.attributes.aT.needsUpdate = true; } });
   }
   _o.scale.setScalar(1);

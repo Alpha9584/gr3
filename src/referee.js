@@ -9,6 +9,9 @@ globalThis.Referee = class {
     if (this.g || !Object.hasOwn(Referee.KINDS, k)) return; this.no = (this.no + 1) % 1e6 || 1; this.g = { no: now % 1e6 * 1000 + this.no % 1000, k, by: id, ph: 'join', at: now + (alone ? 0 : Referee.JOIN), go: now, end: now, seed: 1 + Math.floor(Math.random() * 1e9), boss: -1, p: new Map(), own: Array(Referee.DUCKS).fill(-1) }; this.join(id, n, now); this.tick(now);
   }
   join(id, n, now) { const g = this.g; if (!g || g.ph !== 'join' || g.p.has(id)) return; g.p.set(id, { n, s: 0, x: 0, t: 0, last: 0, out: false }); this.push(now); }
+  swap(old, id) { const g = this.g; if (!g?.p.has(old) || g.p.has(id)) return false; g.p = new Map([...g.p].map(([k, q]) => [k === old ? id : k, q])); g.own = g.own.map(o => o === old ? id : o); if (g.by === old) g.by = id; if (g.boss === old) g.boss = id; return true; } // the same person on a new connection
+  save() { return this.g && JSON.stringify({ ...this.g, p: [...this.g.p] }); }
+  load(s) { try { const g = JSON.parse(s); this.g = { ...g, p: new Map(g.p) }; } catch { } }
   hurry(id, now) { if (this.g?.ph === 'join' && this.g.by === id) { this.g.at = now; this.tick(now); } }
   free() { const g = this.g; return [...g.p].filter(([id, q]) => id !== g.boss && !q.out); }
   quit(id, now) {

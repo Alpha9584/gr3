@@ -3,8 +3,12 @@
 /* ---------- driving ---------- */
 const FLEET = []; let engine;
 function buildFleet() { // every parked Odoo car can be taken; it leaves its instanced mesh the first time you get in
-  for (const v of INST.values()) if (/^car(Odoo|Rust)/.test(v.name)) v.a.forEach((a, i) => FLEET.push({ x: a[0], y: a[1], z: a[2], r: a[3], v: 0, steer: 0, set: v, i }));
+  for (const v of INST.values()) if (/^car(Odoo|Rust|Wreck)/.test(v.name)) v.a.forEach((a, i) => FLEET.push({ x: a[0], y: a[1], z: a[2], r: a[3], v: 0, steer: 0, set: v, i }));
+  FLEET.sort((a, b) => isWreck(a) - isWreck(b)); // the wrecks last
+  plugFleet();
 }
+const isWreck = c => c.set.name.startsWith('carWreck'), topSpeed = c => isWreck(c) ? 25 : TOP;
+const fromMid = (x, z) => Math.hypot(inLLN(x) ? x - LX : x, z); // the map ends 590 m from its middle, and Louvain-la-Neuve has its own
 const carAxis = c => [Math.cos(c.r), -Math.sin(c.r)];
 function carInside(x, z, r, y, L) { // how deep the car is in walls and trunks: two turned boxes overlap when they do so along all four of their axes
   const c = Math.cos(r), s = -Math.sin(r), hl = 1.95 * L + .2, hb = .88, seen = new Set(); let sum = 0;
@@ -13,22 +17,23 @@ function carInside(x, z, r, y, L) { // how deep the car is in walls and trunks: 
     const d = Math.min(hl + b.hw * p + b.hd * q - Math.abs(dx * c + dz * s), hb + b.hw * q + b.hd * p - Math.abs(-dx * s + dz * c), b.hw + hl * p + hb * q - Math.abs(dx * b.ux + dz * b.uz), b.hd + hl * q + hb * p - Math.abs(-dx * b.uz + dz * b.ux)); if (d > .01) sum += 1 + d * 20; }
   return sum;
 }
-const halfCar = c => 1.95 * KIND[(c.set.e || c.set).name].coll[0] / 2.24 + .1;
+const halfCar = c => c === SH ? 3.8 : 1.95 * KIND[(c.set.e || c.set).name].coll[0] / 2.24 + .1;
 function carsDeep(x, z, r, h, X, Z, R, H, w = .9) { // how deep 2 cars are in each other; less than 0: the room between them
   const c = Math.cos(r), s = -Math.sin(r), C = Math.cos(R), S = -Math.sin(R), p = Math.abs(c * C + s * S), q = Math.abs(c * S - s * C), dx = X - x, dz = Z - z;
   return Math.min(h + H * p + w * q - Math.abs(dx * c + dz * s), w + H * q + w * p - Math.abs(dz * c - dx * s), H + h * p + w * q - Math.abs(dx * C + dz * S), w + h * q + w * p - Math.abs(dz * C - dx * S));
 }
 function carHits(x, z, r, y) { // more than 0: the car touches something. It counts more the deeper the car is, so that you can always back out
   const c = Math.cos(r), s = -Math.sin(r); const L = G.car ? KIND[G.car.set.name].coll[0] / 2.24 : 1; let n = carInside(x, z, r, y, L);
-  for (const a of [-1.95 * L, -.95 * L, 0, .95 * L, 1.95 * L]) for (const b of [-.66, .66]) { const px = x + c * a - s * b, pz = z + s * a + c * b, f = floorAt(px, pz, y + .1, .35); if (f < y - .55 && inPoly(OUTM, px, pz) || Math.hypot(px, pz) > 590) n++; }
+  for (const a of [-1.95 * L, -.95 * L, 0, .95 * L, 1.95 * L]) for (const b of [-.66, .66]) { const px = x + c * a - s * b, pz = z + s * a + c * b, f = floorAt(px, pz, y + .1, .35); if (f < y - .55 && inPoly(OUTM, px, pz) || fromMid(px, pz) > 590) n++; }
   for (const t of TR.c || []) if (Math.abs(t.x - x) < 6 && Math.abs(t.z - z) < 6) { const d = carsDeep(x, z, r, 1.95 * L + .1, t.x, t.z, Math.atan2(-t.uz, t.ux), halfCar(t)); if (d > 0) n += 20 + d * 4; } // counts more the deeper you are, so you can back out but not push through
   for (const p of CREW) if (!(p.boss && FB.off) && !p.net?.ride && !(p.outdoor && !p.way && G.rain) && Math.abs(p.y - y) < 1.2) { const dx = p.x - x, dz = p.z - z, u = dx * c + dz * s, w = -dx * s + dz * c; if (Math.abs(u) < 2.8 && Math.abs(w) < 1.35) n += 20; }
   return n;
 }
 /* a walker about to step into a car that has been moved */
 const carInWay = (x, z, y) => FLEET.some(c => { if (!c.g || Math.abs(c.y - y) > 1.2) return false; const [ax, az] = carAxis(c), dx = x - c.x, dz = z - c.z; return Math.abs(dx * ax + dz * az) < 2.6 && Math.abs(-dx * az + dz * ax) < 1.4; });
-function freeCollider(c) { const k = COL.find(k => Math.abs(k.cx - c.x) < .02 && Math.abs(k.cz - c.z) < .02 && k.hw > 2); if (k) { k.cx = k.cz = 1e4; k.y0 = k.y1 = -99; } }
+function freeCollider(c) { const k = COL.find(k => Math.abs(k.cx - c.x) < .02 && Math.abs(k.cz - c.z) < .02 && k.hw > 1.5); if (k) { k.cx = k.cz = 1e4; k.y0 = k.y1 = -99; } }
 function ownBody(c) {
+  unplug(c);
   if (!c.g) { // swap the instance for a car of its own
     c.g = ownCar(c);
     const b = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.7).rotateX(-Math.PI / 2), BLOB.m); b.position.y = .03; b.userData.noAO = 1; c.g.add(b); c.g.rotation.order = 'YXZ'; scene.add(c.g);
@@ -40,7 +45,7 @@ function enterCar(c) {
   ownBody(c);
   freeCollider(c); c.g.traverse(m => m.castShadow = false); c.v = 0; c.u = 0; c.steer = 0; c.out = 0; c.marks = null; if (c.pitch === undefined) { const g = carGround(c.x, c.z, c.r, c.y); c.pitch = g?.pitch || 0; c.tip = g?.roll || 0; } c.gear = 1; c.rpm = 0; c.d = 0; c.camYaw = undefined; G.car = c; document.body.classList.add('driving'); G.yaw = c.r - HP; G.pitch = -.12; G.amp = 0; G.shadow = null; sfx('door', .5);
   if (AC && !engine) { const o = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain(); o.type = 'sawtooth'; o2.type = 'triangle'; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(master); o.start(); o2.start(); engine = { o, o2, g, f }; }
-  toast('Company car', TOUCH ? 'Left thumb drives. (P) is the handbrake, next to it is the horn.' : 'W A S D to drive, Space for the handbrake, H for the horn, E to get out.');
+  if (isWreck(c)) toast('Wrecked car', 'It still runs, more or less. ' + (TOUCH ? 'Left thumb drives.' : 'W A S D to drive, E to get out.')); else toast('Company car', TOUCH ? 'Left thumb drives. (P) is the handbrake, next to it is the horn.' : 'W A S D to drive, Space for the handbrake, H for the horn, E to get out.');
 }
 function besideCar(c) { // a free spot next to the car
   const [ax, az] = carAxis(c); for (const [a, b] of [[.2, -1.35], [.2, 1.35], [-2.6, 0], [2.6, 0], [-1.5, -1.5], [-1.5, 1.5], [1.5, -1.5], [1.5, 1.5], [-3.2, 0], [3.2, 0], [0, -2.4], [0, 2.4], [-2.5, -2.2], [2.5, 2.2]]) { const x = c.x + ax * a - az * b, z = c.z + az * a + ax * b, [rx, rz] = resolve(x, z, c.y), f = floorAt(x, z, c.y + .2); if (Math.hypot(rx - x, rz - z) < .05 && Math.abs(f - c.y) < .5) return [x, z, f]; } return null;
@@ -53,10 +58,10 @@ function leaveCar(force) {
 }
 const TOP = 50; // m/s: 180 km/h
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
-function drive(dt) { const c = G.car, v0 = c.v, r0 = c.r; c.soft = !(G.paved?.(c.x, c.z) || nearRoad(c.x, c.z, .4) || inPoly(OUTM, c.x, c.z)); c.jolt = Math.max(0, (c.jolt || 0) - dt * 3); const n = Math.max(1, Math.ceil(Math.hypot(G.car.v, G.car.u || 0) * dt / .25)); for (let i = 0; i < n; i++) driveStep(dt / n); if (dt > 0) sway(c, dt, c.v * angle(c.r - r0) / dt, (c.v - v0) / dt); chase(c, dt, angle(c.r - r0)); motor(c, dt); skid(G.car, dt); $('speed').innerHTML = '<b>' + Math.round(Math.hypot(G.car.v, G.car.u) * 3.6) + '</b> km/h'; } // small steps, so a fast car cannot jump through a wall
+function drive(dt) { const c = G.car, v0 = c.v, r0 = c.r; c.soft = !(G.paved?.(c.x, c.z) || nearRoad(c.x, c.z, .4) || farmPaved(c.x, c.z) || inPoly(OUTM, c.x, c.z)); c.jolt = Math.max(0, (c.jolt || 0) - dt * 3); const n = Math.max(1, Math.ceil(Math.hypot(G.car.v, G.car.u || 0) * dt / .25)); for (let i = 0; i < n; i++) driveStep(dt / n); if (dt > 0) sway(c, dt, c.v * angle(c.r - r0) / dt, (c.v - v0) / dt); chase(c, dt, angle(c.r - r0)); motor(c, dt); skid(G.car, dt); if (isWreck(c)) steam(c, dt); $('speed').innerHTML = '<b>' + Math.round(Math.hypot(G.car.v, G.car.u) * 3.6) + '</b> km/h'; } // small steps, so a fast car cannot jump through a wall
 function driveStep(dt) {
   const c = G.car, k = G.keys; let go = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), st = (k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0); if (G.joy) { go = -G.joy[1]; st = -G.joy[0]; }
-  const hb = !!k.Space, brake = go * c.v < 0; if (hb) { go *= .75; c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), (Math.abs(c.u) > 2 ? 2 : 9) * dt); } /* the handbrake locks the rear wheels */ c.v += go * (brake ? c.soft ? 11 : 20 : go > 0 ? (c.soft ? 6 : 9.5) * (1 - (c.v / TOP) ** 2) + .4 : 5) * dt; if (c.soft) c.v -= c.v * Math.abs(c.v) * .0075 * dt; /* grass and mud hold the car back */ if (!go) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 2.2 * dt); const R = Math.hypot(c.x, c.z), [hx, hz] = carAxis(c), edge = (c.x * hx + c.z * hz) * c.v > 0 ? Math.sqrt(26 * Math.max(.5, 584 - R)) : TOP; c.v = Math.max(-Math.min(9, edge), Math.min(TOP, edge, c.v)); /* slows before the end of the map */ { const rate = (st * c.steer < 0 ? 9 : st ? 3.6 : 6) / (1 + Math.abs(c.v) * .012); c.steer += Math.max(-rate * dt, Math.min(rate * dt, st - c.steer)); } /* the wheel turns in slowly and comes back faster */
+  const hb = !!k.Space, brake = go * c.v < 0; if (hb) { go *= .75; c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), (Math.abs(c.u) > 2 ? 2 : 9) * dt); } /* the handbrake locks the rear wheels */ c.v += go * (brake ? c.soft ? 11 : 20 : go > 0 ? (c.soft ? 6 : 9.5) * (1 - (c.v / topSpeed(c)) ** 2) + .4 : 5) * dt; if (c.soft) c.v -= c.v * Math.abs(c.v) * .0075 * dt; /* grass and mud hold the car back */ if (!go) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 2.2 * dt); const R = fromMid(c.x, c.z), [hx, hz] = carAxis(c), edge = ((inLLN(c.x) ? c.x - LX : c.x) * hx + c.z * hz) * c.v > 0 ? Math.sqrt(26 * Math.max(.5, 584 - R)) : TOP; c.v = Math.max(-Math.min(9, edge), Math.min(topSpeed(c), edge, c.v)); /* slows before the end of the map */ { const rate = (st * c.steer < 0 ? 9 : st ? 3.6 : 6) / (1 + Math.abs(c.v) * .012); c.steer += Math.max(-rate * dt, Math.min(rate * dt, st - c.steer)); } /* the wheel turns in slowly and comes back faster */
   const K = KIND[c.set.name], wb = K.ax[0] - K.ax[1], grip = Math.atan((15 + Math.abs(c.v) * .35) * wb / Math.max(1, c.v * c.v)), ang = c.steer * Math.min(.58, grip); /* the faster you go, the less the wheels turn */ const dr = c.v * Math.tan(ang) / wb * dt * (hb && c.v > 4 ? 1.35 : 1), [ax, az] = [Math.cos(c.r + dr), -Math.sin(c.r + dr)]; let r = c.r + dr;
   // the car turns, but its movement lags behind: what is left over is sideways slide (u, to the right), which the tyres rub off
   { const v = c.v, s = Math.abs(c.u); c.v = v * Math.cos(dr) - c.u * Math.sin(dr); c.u = v * Math.sin(dr) + c.u * Math.cos(dr); const hold = (hb ? .9 : 6.5 + 20 / (1 + Math.abs(v))) * (c.soft ? .5 : 1) + (s > Math.abs(v) ? 6 : 0), was = Math.abs(c.u); c.u *= Math.exp(-hold * dt); if (go > 0 && c.v > 0) c.v += (was - Math.abs(c.u)) * .7 * Math.min(1, was / Math.max(1, c.v)); /* with your foot down, the tyres turn half the slide back into speed */ if (Math.abs(c.u) < .02) c.u = 0; c.hb = hb; }
@@ -111,6 +116,9 @@ function skid(c, dt) {
   if (AC && !SKID.snd) { const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = noise; s.loop = true; f.type = 'bandpass'; f.frequency.value = 950; f.Q.value = 5; g.gain.value = 0; s.connect(f).connect(g).connect(master); s.start(); SKID.snd = { f, g }; }
   if (SKID.snd) { SKID.snd.g.gain.value = G.mute ? 0 : k * .42; SKID.snd.f.frequency.value = 780 + Math.min(30, V) * 14; }
 }
+function steam(c, dt) { // a wreck smokes from under the bonnet
+  c.steam = (c.steam || 0) - dt; if (c.steam > 0) return; c.steam = .14; const p = SKID.puffs.reduce((a, b) => a.a > b.a ? a : b), [ax, az] = carAxis(c); p.a = 0; p.k = .8; p.s.position.set(c.x + ax * 1.35, c.y + 1, c.z + az * 1.35);
+}
 function smoke(dt) { for (const p of SKID.puffs) { if (p.a > 1.3) { p.s.visible = false; continue; } p.a += dt; p.s.visible = true; p.s.position.y += dt * .5; p.s.scale.setScalar(.6 + p.a * 2); p.s.material.opacity = Math.max(0, .34 * p.k * (1 - p.a / 1.3)) * (G.tod === 'night' ? .25 : 1); } }
 function carQuiet() { if (engine) { engine.g.gain.cancelScheduledValues(0); engine.g.gain.value = 0; } if (SKID.snd) SKID.snd.g.gain.value = 0; }
 function carCam() {
@@ -131,16 +139,13 @@ function talkTo(p) {
 }
 function extraUse() { // called when nothing more important is in reach
   { const r = rideUse(); if (r) return r; }
-  if (G.y < 2 && G.y > -1 && !playing('boss')) { const c = FLEET.filter(c => !c.by).map(c => [Math.hypot(c.x - G.x, c.z - G.z), c]).sort((a, b) => a[0] - b[0])[0]; if (c && c[0] < 2.6 && Math.abs(c[1].y - G.y) < 1) return [c[1].set.name === 'carRust' ? 'Drive the old BMW' : 'Drive the car', () => enterCar(c[1])]; }
-  if (G.room?.n === 'Game room') for (const v of INST.values()) if (v.name === 'arcade') for (const a of v.a) if (Math.hypot(a[0] - G.x, a[2] - G.z) < 1.35) return ['Play Duck Attack', openArcade];
+  if (!playing('boss')) { const c = FLEET.filter(c => !c.by && Math.abs(c.y - G.y) < 1.1 && Math.hypot(c.x - G.x, c.z - G.z) < 5).map(c => { const [ax, az] = carAxis(c), dx = G.x - c.x, dz = G.z - c.z; return [Math.hypot(Math.max(0, Math.abs(dx * ax + dz * az) - 2.1), Math.max(0, Math.abs(-dx * az + dz * ax) - .9)), c]; }).sort((a, b) => a[0] - b[0])[0]; /* how far you are from the bodywork, not from the middle of the car */ if (c && c[0] < 1.35) return c[1].plug ? ['Unplug the car', () => unplug(c[1], true)] : [c[1].set.name === 'carRust' ? 'Drive the old BMW' : isWreck(c[1]) ? 'Drive the wreck' : 'Drive the car', () => enterCar(c[1])]; }
+  { const a = arcUse() || lunchUse(); if (a) return a; }
   let b = null, bd = 1.7; for (const p of CREW) { if (p.boss || !p.g.parent || Math.abs(p.y - G.y) > .6) continue; const dx = p.x - G.x, dz = p.z - G.z, d = Math.hypot(dx, dz); if (d < bd && (-dx * Math.sin(G.yaw) - dz * Math.cos(G.yaw)) / d > .6) { bd = d; b = p; } } return b && (b.net ? ['Say hello to ' + b.net.name, () => { NET.ws?.send(JSON.stringify({ t: 'h', to: b.net.id })); toast('You', 'say hello to ' + b.net.name + '.'); }] : ['Say hello', () => talkTo(b)]);
 }
 
 /* ---------- Duck Attack ---------- */
 let AR;
-function openArcade() {
-  let best = 0; try { best = +localStorage.getItem('duckattack') || 0; } catch { } AR = { x: 160, shots: [], eggs: [], ducks: [], dir: 1, lvl: 0, score: 0, lives: 3, best, cool: 0, over: false, t: 0, last: performance.now(), safe: 1 }; wave(); setMode('arcade'); $('arcv').focus(); requestAnimationFrame(arcLoop);
-}
 function wave() { AR.lvl++; AR.eggs = []; AR.shots = []; AR.dir = 1; AR.ducks = []; for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) AR.ducks.push({ x: 34 + c * 32, y: 50 + r * 28 + Math.min(4, AR.lvl) * 6, r }); }
 function arcStep(dt) {
   const A = AR, k = G.keys; A.t += dt; if (A.over) return; A.safe -= dt; A.x = Math.max(16, Math.min(304, A.x + ((k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0)) * 190 * dt)); A.cool -= dt; if (k.Space && A.cool < 0) { A.shots.push({ x: A.x, y: 368 }); A.cool = .34; if (AC && !G.mute) tone(880, 300, .09, .05, 'square'); }
@@ -154,7 +159,5 @@ function arcDraw() {
   const g = $('arcv').getContext('2d'), A = AR; g.fillStyle = '#10121a'; g.fillRect(0, 0, 320, 400); g.font = '700 14px ui-monospace,Menlo,monospace'; g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText('SCORE ' + A.score, 10, 20); g.textAlign = 'right'; g.fillText('BEST ' + A.best, 310, 20); g.textAlign = 'left'; g.fillText('LIVES ' + Math.max(0, A.lives), 10, 38); g.textAlign = 'right'; g.fillText('WAVE ' + A.lvl, 310, 38);
   for (const d of A.ducks) { g.fillStyle = ['#ff7d9c', '#ffb43a', '#ffd93a', '#5fe3a1'][d.r]; const f = Math.sin(A.t * 7 + d.x * .1) * 2, m = A.dir; g.beginPath(); g.ellipse(d.x, d.y + 3, 10, 6.5, 0, 0, 7); g.arc(d.x + m * 6, d.y - 5, 5, 0, 7); g.fill(); g.fillStyle = '#ff7a1a'; g.fillRect(d.x + m * 10 - 2, d.y - 5, 5, 3); g.fillStyle = '#0008'; g.fillRect(d.x - 5, d.y + f, 7, 3); g.fillStyle = '#111'; g.fillRect(d.x + m * 7 - 1, d.y - 7, 2, 2); }
   g.fillStyle = '#fff'; for (const s of A.shots) g.fillRect(s.x - 1.5, s.y - 6, 3, 9); for (const e of A.eggs) { g.beginPath(); g.ellipse(e.x, e.y, 3.5, 5, 0, 0, 7); g.fill(); } if (A.safe < 0 || Math.sin(A.t * 30) > 0) { g.fillStyle = '#c58ab6'; g.fillRect(A.x - 13, 374, 26, 10); g.fillRect(A.x - 3, 366, 6, 9); } g.fillStyle = '#714b67'; g.fillRect(0, 390, 320, 2);
-  if (A.over) { g.fillStyle = '#000b'; g.fillRect(0, 150, 320, 100); g.textAlign = 'center'; g.fillStyle = '#ffd93a'; g.font = '700 26px ui-monospace,Menlo,monospace'; g.fillText('THE DUCKS WIN', 160, 192); g.fillStyle = '#fff'; g.font = '14px ui-monospace,Menlo,monospace'; g.fillText('Space to play again', 160, 222); }
+  if (A.over) { g.fillStyle = '#000b'; g.fillRect(0, 150, 320, 100); g.textAlign = 'center'; g.fillStyle = '#ffd93a'; g.font = '700 26px ui-monospace,Menlo,monospace'; g.fillText('THE DUCKS WIN', 160, 192); g.fillStyle = '#fff'; g.font = '14px ui-monospace,Menlo,monospace'; g.fillText(TOUCH ? 'Tap to play again' : 'Space to play again', 160, 222); }
 }
-function arcLoop(now) { if (G.mode !== 'arcade') return; requestAnimationFrame(arcLoop); arcStep(Math.min(.05, (now - AR.last) / 1000)); AR.last = now; arcDraw(); }
-function arcKey(e) { if (e.code === 'Escape' || e.code === 'KeyE') { setMode('play'); return; } if (/^(Space|Arrow)/.test(e.code)) e.preventDefault(); if (e.code === 'Space' && AR.over && AR.t - AR.wait >= 0) return openArcade(); G.keys[e.code] = true; }

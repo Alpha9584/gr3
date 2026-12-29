@@ -103,8 +103,8 @@ function moverStep(dt) {
 }
 /* your own body: never drawn, only its shadow is. It is the colleague that the other players see */
 function selfBody(dt) {
-  const on = (G.mode === 'play' || G.mode === 'map' || G.mode === 'pause') && !G.dead && !FB.beat && !inCar() && !G.swim; let s = MOVE.self; if (!on) { if (s) { s.on = false; s.spot.visible = false; } return; }
-  const K = Object.keys(PEEPS).filter(k => !SPECIAL.test(k)), kind = isBoss(NET.id) ? 'Fabien' : roleOf(NET.name)?.kind || K[NET.id % K.length];
+  const on = (G.mode === 'play' || G.mode === 'map' || G.mode === 'pause') && !G.dead && !FB.beat && !inCar() && !G.swim && !G.shuttle; let s = MOVE.self; if (!on) { if (s) { s.on = false; s.spot.visible = false; } return; }
+  const K = Object.keys(PEEPS).filter(k => !SPECIAL.test(k) && (!NET.sex || PEEPS[k].sex === NET.sex)), kind = isBoss(NET.id) ? 'Fabien' : roleOf(NET.name)?.kind || K[NET.id % K.length];
   if (!s || s.kind !== kind) { if (s) scene.remove(s.spot); s = MOVE.self = person(kind, 'walk', G.x, G.y, G.z, 0, true); CREW.splice(CREW.indexOf(s), 1); s.spot = s.g.children[1]; s.g.remove(s.spot); scene.add(s.spot); striding(s); }
   s.on = true; Object.assign(s, { x: G.x, y: G.y, z: G.z, ry: G.yaw + Math.PI }); s.g.position.set(s.x, s.y, s.z); s.g.rotation.y = s.ry; stride(s, dt, G.mode === 'play' ? Math.hypot(G.sx || 0, G.sz || 0) : 0); if (G.low > .5) crouch(s);
   const f = G.ground ? G.y : floorAt(G.x, G.z, G.y); s.spot.visible = f > -9 && G.y - f < 1.2; s.spot.position.set(G.x, f + .025, G.z);
