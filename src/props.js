@@ -143,7 +143,7 @@ function furnish(rooms) {
       case 'tech': p('rack', W - .5, 1, -Math.PI / 2); p('rack', W - .5, 1.75, -Math.PI / 2); p('boiler', W / 2, .5, 0); p('shelf', W / 2, D - .35, Math.PI); break;
       case 'base': if (/plant/.test(r.n)) { p('boiler', 1, .5); p('boiler', 2.2, .5); p('rack', W - .5, 5, -Math.PI / 2); p('rack', W - .5, 5.8, -Math.PI / 2); p('shelf', 1.2, D - .4, Math.PI); } else { for (let i = 0; i < 4; i++) p('shelf', W - .35, 1.5 + i * 1.6 + (i > 1 ? 0 : 0), -Math.PI / 2); p('shelf', 1.2, .35); p('shelf', 2.8, .35); p('shelf', 1.2, D - .4, Math.PI); } break;
       case 'store': /Waste/.test(r.n) ? p('shelf', W / 2, D - .4, Math.PI) : p('shelf', W / 2, .35); p('shelf', W - .35, D / 2, -Math.PI / 2); break;
-      case 'game': p('foos', W * .45, D * .62, 0); p('arcade', .55, .45, 0); p('arcade', 1.35, .45, 0); p('arcade', 2.15, .45, 0); for (let i = 0; i < 3; i++) { const [x, z] = f.at(.55 + i * .8, .45 - .16); picture(MAT['arc' + i], .56, .44, x, y + 1.36, z, A); MAT['arc' + i]; } p('couch', .6, D * .66, Math.PI / 2, .85); break;
+      case 'game': gameRoom(r, f, p, y, A); break;
       case 'quiet': p('sofa', W / 2, D - .5, Math.PI); p('arm', .6, D / 2, Math.PI / 2); p('ctable', W / 2, D / 2 + .2, 0); p('book', .22, D - 1.2, Math.PI / 2); plant(.45, .45, 1.4); break;
       case 'nursing': p('lounge', 1, 1, .6); p('ctable', 2, .7, Math.PI / 2, .8); p('sofa', W / 2 + .6, D - 1.4 + .3, Math.PI); plant(W - .4, .4, 1.4); break;
       case 'none': break;
@@ -171,7 +171,7 @@ function makeArt() {
   // what the monitors show: a kanban board and an editor
   const ui = (g, w, h) => { g.fillStyle = '#eef0f3'; g.fillRect(0, 0, w, h); g.fillStyle = '#714b67'; g.fillRect(0, 0, w, 26); g.fillStyle = '#fff'; g.fillRect(0, 26, w, 32); g.fillStyle = '#cdd2d8'; for (let i = 0; i < 4; i++) g.fillRect(14 + i * 60, 10, 42, 6); g.fillStyle = '#714b67'; g.fillRect(14, 34, 52, 16); for (let c = 0; c < 4; c++) { const x = 14 + c * 124; g.fillStyle = '#39424a'; g.fillRect(x, 70, 60, 7); g.fillStyle = ['#12b5a2', '#f0b323', '#1fb0ea', '#ef6c82'][c]; g.fillRect(x, 82, 108, 4); for (let k = 0; k < 4 - c % 2; k++) { g.fillStyle = '#fff'; g.fillRect(x, 94 + k * 48, 110, 41); g.fillStyle = '#8b949c'; g.fillRect(x + 8, 102 + k * 48, 70 - k * 9, 5); g.fillStyle = '#c9ced3'; g.fillRect(x + 8, 113 + k * 48, 50, 4); g.fillStyle = '#714b67'; g.beginPath(); g.arc(x + 98, 125 + k * 48, 5, 0, 7); g.fill(); } } };
   canvasMat('uitmp', 512, 290, ui); MAT.screen.emissiveMap = MAT.uitmp.map; MAT.screen.emissive.set('#fff'); MAT.screen.emissiveIntensity = .95; delete MAT.uitmp;
-  for (let i = 0; i < 3; i++) canvasMat('arc' + i, 256, 200, (g, w, h) => { g.fillStyle = '#05070d'; g.fillRect(0, 0, w, h); const c = ['#39e27d', '#ffcc33', '#ff5d8f'][i]; g.fillStyle = c; for (let y = 0; y < 3; y++) for (let x = 0; x < 7; x++) { g.fillRect(30 + x * 29, 34 + y * 24, 16, 10); g.fillRect(34 + x * 29, 30 + y * 24, 8, 18); } g.fillStyle = '#fff'; g.fillRect(112, 172, 30, 8); g.font = 'bold 15px monospace'; g.fillText('DUCK ATTACK', 80, 20); }, { glow: 1.2 });
+  arcScreens();
   canvasMat('logo', 1024, 330, (g) => { g.clearRect(0, 0, 1024, 330); g.lineWidth = 46; const o = (x, c) => { g.strokeStyle = c; g.beginPath(); g.arc(x, 200, 82, 0, 7); g.stroke(); }; o(125, '#714b67'); o(365, '#8f8f8f'); g.strokeStyle = '#8f8f8f'; g.lineCap = 'round'; g.beginPath(); g.moveTo(447, 200); g.lineTo(447, 40); g.stroke(); o(625, '#8f8f8f'); o(875, '#8f8f8f'); }, { alpha: 1 });
 }
 

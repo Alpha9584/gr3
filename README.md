@@ -17,6 +17,7 @@ Open `index.html` in Chrome (tested). Other recent browsers with WebGL 2 should 
 - `src/llnplans.js`: the plans of LLN 1 and LLN 2 in Louvain-la-Neuve, 4 km east of the farms in the game; `src/lln.js`: the land, roads, car parks and motorway round them
 - `src/life.js`: baked indoor light, people, rain, recorded sounds
 - `src/play.js`: driving, talking, the Duck Attack arcade game
+- `src/arcade.js`: the games in the gaming rooms: Invoice Snake, Bug Breaker, table football, and which machine plays what
 - `src/folk.js`: Youssef, Wajih, Hamza, Mark, the swimmer, the man in the kitchen, Cécile, MAO the duck man, and the rusty car
 - `src/boss.js`: Fabien. How he finds his way, what he can see, and the chase
 - `src/online.js`: other players, riding along in their cars

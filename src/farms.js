@@ -54,6 +54,21 @@ function farmYard(f) { // the gravel yard beside the long wing of Farm 2: a wire
   for (let i = 0; i < 12; i++) { const y = 372 + i * 41.5, [x, z] = P(-20, y); if (i % 2 === 0) { const c = P(-56, y + 20.7); put('charger', c[0], g + .03, c[1], f.yaw + Math.PI / 2); } if (i === 3 || i === 8 || i === 11) continue; put((i === 6 ? 'car_' : 'carOdoo_') + carShapeOf(i + 11), x, g + .035, z, f.yaw + (i % 3 ? Math.PI : 0), 1, i === 6 ? '#3b444c' : i % 2 ? '#f4f5f5' : '#eceeee'); }
 }
 
+const LUNCH = [], FARMCREW = []; // where lunch is served, and who stands there
+const LMENU = ['Boulets à la liégeoise with fries.', 'Veggie lasagne, or the other lasagne.', 'Waterzooi. The last portion, so be quick.', 'Pasta day! Yes, again.', 'Salad bar. The soup is tomato, it is always tomato.'];
+function lunchCounter(f) { // the serving counter of the restaurant of Farm 2: the cook stands in the kitchen, the queue in the restaurant
+  const y = LO, a = f.yaw, at = (px, py) => P(px, py), put3 = (m, w, h, d, px, py, up) => { const [x, z] = at(px, py); box(m, w, h, d, x, y + up, z, a + Math.PI / 2); }, L = 80 * .0646; // the counter runs along the plan's y
+  put3('steel', L, .05, .62, 788.5, 687, .93); put3('steel', L, .03, .28, 797, 687, .86); for (const q of [650, 687, 724]) put3('dark', .05, .86, .05, 797, q, .43); put3('blue2', L, .84, .03, 787.5, 687, .46); put3('wood', L, .16, .05, 788.2, 687, .8);
+  { const c = at(791, 687); collider(c[0], c[1], -(a + Math.PI / 2), L / 2, .5, y, y + .95); }
+  const g0 = [at(792, 648), at(792, 726)]; for (const v of [[g0[0], g0[1]], [g0[1], g0[0]]]) quad('iglass', V3(v[0][0], y + 1.2, v[0][1]), V3(v[1][0], y + 1.2, v[1][1]), V3(v[1][0], y + 1.55, v[1][1]), V3(v[0][0], y + 1.55, v[0][1])); for (const q of [648, 687, 726]) put3('steel', .025, .62, .025, 792, q, 1.25); put3('steel', L, .03, .34, 789, 687, 1.57); put3('lamp', L - .2, .012, .05, 789, 687, 1.548);
+  ['orange', 'green', 'red', 'yellow', 'green', 'orange', 'red', 'yellow'].forEach((m, i) => { const q = 653 + i * 8.6; put3('steel', .5, .06, .36, 787.5, q, .985); put3(m, .44, .03, .3, 787.5, q, 1.02); }); for (const [i, q] of [[0, 722], [1, 722]].entries()) put3('white', .26, .22, .26, 787, 722 + i * 0, 1.07);
+  const m = canvasMat('lunchmenu', 1024, 256, (g, w, h) => { g.fillStyle = '#23272b'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd98a'; g.font = '700 92px Caveat, cursive'; g.fillText('Lunch', w / 2, 62); g.fillStyle = '#fff'; g.font = '600 54px Caveat, cursive'; g.fillText('soup  ·  dish of the day  ·  veggie  ·  dessert', w / 2, 150); g.fillText('Please queue here  →', w / 2, 212); }); { const [x, z] = at(784.7, 687); picture(m, 2.4, .6, x, y + 2.62, z, a + Math.PI / 2); }
+  for (const q of [668, 692, 716, 740]) { const [x, z] = at(815, q); cyl('steel', .02, .02, .95, x, y + .48, z, 10); cyl('dark', .15, .16, .03, x, y + .015, z, 20); if (q < 740) { const b = at(815, q + 12); box('sboard', 24 * .0646, .05, .01, b[0], y + .88, b[1], a + Math.PI / 2); } }
+  WELLS.push({ y, p: [], big: [[783, 641], [822, 641], [822, 752], [783, 752]].map(q => at(...q)) }); for (const q of [667, 687, 707]) LUNCH.push([...at(800, q), y]);
+  const face = (dx, dy) => { const o = at(0, 0), q = at(dx, dy); return Math.atan2(q[0] - o[0], q[1] - o[1]); }; for (const [k, act, px, py, d, x] of [['Chef_Female_01', 'idle', 764, 670, [1, 0], {}], ['Male_Adult_11', 'talk', 805.5, 671, [-1, .15]], ['Female_Adult_05', 'idle', 806.5, 700, [-.35, -1]], ['Male_Adult_08', 'idle', 806, 715, [0, -1]], ['Female_Adult_09', 'talk', 806.5, 729, [.1, -1]]]) FARMCREW.push([k, act, ...at(px, py), y, face(...d)]);
+}
+function lunchUse() { for (const [x, z, y] of LUNCH) if (Math.abs(y - G.y) < 1 && Math.hypot(x - G.x, z - G.z) < 1.1) return ['Ask for lunch', () => { G.lunch = (G.lunch || 0) + 1; toast('At the counter', G.lunch % 6 === 5 ? 'You again? Leave some for the others.' : LMENU[(G.lunch - 1) % LMENU.length] + ' Smakelijk!'); sfx('good', .35); }]; return null; }
+
 /* ---------- furniture that only these places have ---------- */
 function farmKinds() {
   const w = 'dark', T = (r, t) => new THREE.TorusGeometry(r, t, 6, 22);

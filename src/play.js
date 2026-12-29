@@ -127,15 +127,12 @@ function talkTo(p) {
 function extraUse() { // called when nothing more important is in reach
   { const r = rideUse(); if (r) return r; }
   if (G.y < 2 && G.y > -1 && !playing('boss')) { const c = FLEET.filter(c => !c.by).map(c => [Math.hypot(c.x - G.x, c.z - G.z), c]).sort((a, b) => a[0] - b[0])[0]; if (c && c[0] < 2.6 && Math.abs(c[1].y - G.y) < 1) return [c[1].set.name === 'carRust' ? 'Drive the old BMW' : 'Drive the car', () => enterCar(c[1])]; }
-  if (G.room?.n === 'Game room') for (const v of INST.values()) if (v.name === 'arcade') for (const a of v.a) if (Math.hypot(a[0] - G.x, a[2] - G.z) < 1.35) return ['Play Duck Attack', openArcade];
+  { const a = arcUse() || lunchUse(); if (a) return a; }
   let b = null, bd = 1.7; for (const p of CREW) { if (p.boss || !p.g.parent || Math.abs(p.y - G.y) > .6) continue; const dx = p.x - G.x, dz = p.z - G.z, d = Math.hypot(dx, dz); if (d < bd && (-dx * Math.sin(G.yaw) - dz * Math.cos(G.yaw)) / d > .6) { bd = d; b = p; } } return b && (b.net ? ['Say hello to ' + b.net.name, () => { NET.ws?.send(JSON.stringify({ t: 'h', to: b.net.id })); toast('You', 'say hello to ' + b.net.name + '.'); }] : ['Say hello', () => talkTo(b)]);
 }
 
 /* ---------- Duck Attack ---------- */
 let AR;
-function openArcade() {
-  let best = 0; try { best = +localStorage.getItem('duckattack') || 0; } catch { } AR = { x: 160, shots: [], eggs: [], ducks: [], dir: 1, lvl: 0, score: 0, lives: 3, best, cool: 0, over: false, t: 0, last: performance.now(), safe: 1 }; wave(); setMode('arcade'); $('arcv').focus(); requestAnimationFrame(arcLoop);
-}
 function wave() { AR.lvl++; AR.eggs = []; AR.shots = []; AR.dir = 1; AR.ducks = []; for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) AR.ducks.push({ x: 34 + c * 32, y: 50 + r * 28 + Math.min(4, AR.lvl) * 6, r }); }
 function arcStep(dt) {
   const A = AR, k = G.keys; A.t += dt; if (A.over) return; A.safe -= dt; A.x = Math.max(16, Math.min(304, A.x + ((k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0)) * 190 * dt)); A.cool -= dt; if (k.Space && A.cool < 0) { A.shots.push({ x: A.x, y: 368 }); A.cool = .34; if (AC && !G.mute) tone(880, 300, .09, .05, 'square'); }
@@ -149,7 +146,5 @@ function arcDraw() {
   const g = $('arcv').getContext('2d'), A = AR; g.fillStyle = '#10121a'; g.fillRect(0, 0, 320, 400); g.font = '700 14px ui-monospace,Menlo,monospace'; g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText('SCORE ' + A.score, 10, 20); g.textAlign = 'right'; g.fillText('BEST ' + A.best, 310, 20); g.textAlign = 'left'; g.fillText('LIVES ' + Math.max(0, A.lives), 10, 38); g.textAlign = 'right'; g.fillText('WAVE ' + A.lvl, 310, 38);
   for (const d of A.ducks) { g.fillStyle = ['#ff7d9c', '#ffb43a', '#ffd93a', '#5fe3a1'][d.r]; const f = Math.sin(A.t * 7 + d.x * .1) * 2, m = A.dir; g.beginPath(); g.ellipse(d.x, d.y + 3, 10, 6.5, 0, 0, 7); g.arc(d.x + m * 6, d.y - 5, 5, 0, 7); g.fill(); g.fillStyle = '#ff7a1a'; g.fillRect(d.x + m * 10 - 2, d.y - 5, 5, 3); g.fillStyle = '#0008'; g.fillRect(d.x - 5, d.y + f, 7, 3); g.fillStyle = '#111'; g.fillRect(d.x + m * 7 - 1, d.y - 7, 2, 2); }
   g.fillStyle = '#fff'; for (const s of A.shots) g.fillRect(s.x - 1.5, s.y - 6, 3, 9); for (const e of A.eggs) { g.beginPath(); g.ellipse(e.x, e.y, 3.5, 5, 0, 0, 7); g.fill(); } if (A.safe < 0 || Math.sin(A.t * 30) > 0) { g.fillStyle = '#c58ab6'; g.fillRect(A.x - 13, 374, 26, 10); g.fillRect(A.x - 3, 366, 6, 9); } g.fillStyle = '#714b67'; g.fillRect(0, 390, 320, 2);
-  if (A.over) { g.fillStyle = '#000b'; g.fillRect(0, 150, 320, 100); g.textAlign = 'center'; g.fillStyle = '#ffd93a'; g.font = '700 26px ui-monospace,Menlo,monospace'; g.fillText('THE DUCKS WIN', 160, 192); g.fillStyle = '#fff'; g.font = '14px ui-monospace,Menlo,monospace'; g.fillText('Space to play again', 160, 222); }
+  if (A.over) { g.fillStyle = '#000b'; g.fillRect(0, 150, 320, 100); g.textAlign = 'center'; g.fillStyle = '#ffd93a'; g.font = '700 26px ui-monospace,Menlo,monospace'; g.fillText('THE DUCKS WIN', 160, 192); g.fillStyle = '#fff'; g.font = '14px ui-monospace,Menlo,monospace'; g.fillText(TOUCH ? 'Tap to play again' : 'Space to play again', 160, 222); }
 }
-function arcLoop(now) { if (G.mode !== 'arcade') return; requestAnimationFrame(arcLoop); arcStep(Math.min(.05, (now - AR.last) / 1000)); AR.last = now; arcDraw(); }
-function arcKey(e) { if (e.code === 'Escape' || e.code === 'KeyE') { setMode('play'); return; } if (/^(Space|Arrow)/.test(e.code)) e.preventDefault(); if (e.code === 'Space' && AR.over && AR.t - AR.wait >= 0) return openArcade(); G.keys[e.code] = true; }

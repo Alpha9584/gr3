@@ -69,6 +69,7 @@ function placePeople() {
   at('Male_Adult_16', 'talk', 236, 452, 1.2, 100, false); at('Female_Adult_09', 'idle', 249, 455, 1.2, -80, false); at('Chef_Female_01', 'idle', 236, 734, 1.2, 0, false);
   // walkers go back and forth along these plan points
   for (const [k, pts, out] of WALKS) { const w = pts.map(([a, b]) => P(a, b)); person(k, 'walk', w[0][0], 0, w[0][1], 0, out, { way: w, i: 1, d: 1, pause: 0, sp: PEEPS.clips[PEEPS[k].sex + '_walk'].speed || 1.3 }); }
+  { const s = seed; for (const [k, act, x, z, y, ry] of FARMCREW) person(k, act, x, y, z, ry, false); seed = s; }
 }
 const WALKS = [['Male_Adult_02', [[398, 292], [404, 480], [410, 680]], true], ['Female_Adult_05', [[475, 282], [560, 284], [672, 286]], true], ['Male_Adult_08', [[812, 700], [700, 705], [545, 712]], false], ['Female_Adult_08', [[781, 480], [779, 400], [777, 312]], false], ['Male_Adult_16', [[470, 678], [600, 668], [760, 660]], true]];
 function crew(dt) {
