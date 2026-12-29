@@ -28,9 +28,9 @@ export class Room {
     const now = Date.now(), r = this.rate.get(ws) || { t: now, n: 0 }; if (now - r.t > 1000) { r.t = now; r.n = 0; } r.n++; this.rate.set(ws, r); if (r.n > PER_SECOND) return;
     let m; try { m = JSON.parse(data); } catch { return; } const me = ws.deserializeAttachment();
     if (!me) { // the first message says who you are
-      if (m?.t !== 'j') return; const others = this.state.getWebSockets().map(w => w.deserializeAttachment()).filter(Boolean), id = others.reduce((a, o) => Math.max(a, o.id), 0) + 1, n = clean(m.n), g = this.ref.g, old = g && m.no === g.no && g.p.get(m.was)?.n === n && !others.some(o => o.id === m.was) ? m.was : 0;
+      if (m?.t !== 'j') return; const others = this.state.getWebSockets().map(w => w.deserializeAttachment()).filter(Boolean), id = others.reduce((a, o) => Math.max(a, o.id), 0) + 1, n = clean(m.n), x = m.x === 'f' || m.x === 'm' ? m.x : '', g = this.ref.g, old = g && m.no === g.no && g.p.get(m.was)?.n === n && !others.some(o => o.id === m.was) ? m.was : 0;
       if (old && this.ref.swap(old, id)) { this.gone.delete(old); this.keep(); }
-      ws.serializeAttachment({ id, n }); ws.send(JSON.stringify({ t: 'w', id, p: others, g: this.ref.view(now) })); this.all({ t: '+', id, n }, ws); return;
+      ws.serializeAttachment({ id, n, x }); ws.send(JSON.stringify({ t: 'w', id, p: others, g: this.ref.view(now) })); this.all({ t: '+', id, n, x }, ws); return;
     }
     for (const [id, t] of this.gone) if (now - t > 20000) { this.gone.delete(id); this.ref.quit(id, now); this.keep(); }
     this.ref.tick(now); if ((m?.t === 'u' || m?.t === 'q') && !this.ref.g?.p.has(me.id)) ws.send(JSON.stringify({ t: 'e', k: 'duck', why: 'gone', p: [], win: [] })); const near = (a, b) => { const p = this.pos.get(a), q = this.pos.get(b); return !!p && !!q && Math.hypot(p[0] - q[0], p[2] - q[2]) < 4 && Math.abs(p[1] - q[1]) < 2; };

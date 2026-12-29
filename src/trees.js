@@ -22,6 +22,6 @@ function buildTrees() {
 }
 function treeStep() { // sorted again only after a few steps
   const p = cam.position, key = Math.round(p.x / 3) + ',' + Math.round(p.z / 3) + G.quality; if (WOOD.at === key) return; WOOD.at = key; const o = _o;
-  for (const [k, s] of Object.entries(WOOD.sets)) { let n = 0, f = 0; const R = QL[G.quality].tree * (s.j === undefined ? .3 : 1); for (const [x, y, z, ry, sc] of s.a) { const near = Math.hypot(x - p.x, z - p.z, (y + 6 - p.y) * .5) < R; o.position.set(x, y, z); o.scale.setScalar(sc); o.rotation.set(0, near || s.j === undefined ? ry : 0, 0); o.updateMatrix(); if (near) { for (const m of s.near) m.setMatrixAt(n, o.matrix); n++; } else { for (const m of s.far) m.setMatrixAt(f, o.matrix); if (s.t) s.t.setXY(f, ry, s.j); f++; } }
+  for (const [k, s] of Object.entries(WOOD.sets)) { let n = 0, f = 0; const R = QL[G.quality].tree * (s.j === undefined ? .3 : 1); for (const [x, y, z, ry, sc] of s.a) { if (Math.abs(x - p.x) > 900) continue; const near = Math.hypot(x - p.x, z - p.z, (y + 6 - p.y) * .5) < R; o.position.set(x, y, z); o.scale.setScalar(sc); o.rotation.set(0, near || s.j === undefined ? ry : 0, 0); o.updateMatrix(); if (near) { for (const m of s.near) m.setMatrixAt(n, o.matrix); n++; } else { for (const m of s.far) m.setMatrixAt(f, o.matrix); if (s.t) s.t.setXY(f, ry, s.j); f++; } }
     for (const [L, c] of [[s.near, n], [s.far, f]]) for (const m of L) { m.count = c; m.visible = c > 0; m.instanceMatrix.needsUpdate = true; } if (s.t) s.t.needsUpdate = true; } _o.scale.setScalar(1);
 }

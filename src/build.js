@@ -71,7 +71,7 @@ function applyEnv(ext, int, kx, ki) {
 /* ---------- geometry buckets, one mesh per material and area ---------- */
 const buckets = new Map(), statics = new THREE.Group(); scene.add(statics);
 function bucket(m, zone) { const k = m + '|' + zone; let b = buckets.get(k); if (!b) buckets.set(k, b = { m, zone, p: [], n: [], u: [], i: [] }); return b; }
-const zoneOf = (x, z, y) => FARMS.length && farmAt(x, z) ? 'F' + farmAt(x, z).id + FAR : (x < 0 ? 'w' : 'e') + (z < 0 ? 'n' : 's') + (y > 3 ? 1 : 0);
+const zoneOf = (x, z, y) => FARMS.length && farmAt(x, z) ? 'F' + farmAt(x, z).id + FAR : inLLN(x) ? 'L' + (x < LX ? 'w' : 'e') + (z < 0 ? 'n' : 's') : (x < 0 ? 'w' : 'e') + (z < 0 ? 'n' : 's') + (y > 3 ? 1 : 0);
 /* quad a,b,c,d counter-clockwise seen from the front; texture mapped in metres */
 function quad(m, a, b, c, d, uv) {
   const M = MAT[m], s = 1 / M.userData.metres, B = bucket(m, zoneOf(a.x, a.z, a.y)), k = B.p.length / 3;
@@ -115,6 +115,7 @@ function surface(p, y, h = []) {
 let OUTM; // building outline in metres
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function groundH(x, z) { // terrain, from the LiDAR survey: higher to the west, dropping to the road in the north
+  if (inLLN(x)) return llnH(x, z);
   const px = x / S + OX, py = z / S + OY; const far = ss(26, 48, Math.abs(z)); /* steep beside the raised west wing, a long gentle slope where people drive */ return 1.2 * ss(258 + 90 * far, 150 - 330 * far, px) + 1.0 * ss(110, -420, px) - .75 * ss(165, 60, py) * ss(-100, 300, px) - .5 * ss(960, 1300, px);
 }
 function floorAt(x, z, feet, step = .5) { // hairline gaps between slabs (door thresholds) borrow the floor next to them
@@ -192,9 +193,9 @@ function wall(w, st) {
         if (t > .25) bar(o.s0, o.s1, o.y0 - .03, o.y0 + .012, t * .5, -side * t * .27, 'wood'); }
     } else if (o.ty === 'd' || o.ty === 'D') {
       bar(o.s0, o.s0 + .05, o.y0, o.y1, Math.min(t + .02, .16)); bar(o.s1 - .05, o.s1, o.y0, o.y1, Math.min(t + .02, .16)); bar(o.s0, o.s1, o.y1 - .05, o.y1, Math.min(t + .02, .16));
-      if (ext) { bar(o.s0 - .16, o.s1 + .16, o.y1, o.y1 + .2, .06, side * t / 2, 'blue'); bar(o.s0 - .15, o.s0, st.y0, o.y1, .05, side * t / 2, 'blue'); bar(o.s1, o.s1 + .15, st.y0, o.y1, .05, side * t / 2, 'blue'); const q = pt(o.s0 - .45, side * (t / 2 + .1), st.y0 + 2.15); LANTERNS.push(q); }
+      if (ext) { bar(o.s0 - .16, o.s1 + .16, o.y1, o.y1 + .2, .06, side * t / 2, 'blue'); bar(o.s0 - .15, o.s0, o.y0, o.y1, .05, side * t / 2, 'blue'); bar(o.s1, o.s1 + .15, o.y0, o.y1, .05, side * t / 2, 'blue'); const q = pt(o.s0 - .45, side * (t / 2 + .1), o.y0 + 2.15); LANTERNS.push(q); }
       const W2 = W - .1, n = o.ty === 'D' ? 2 : 1, c = pt((o.s0 + o.s1) / 2, 0, st.y0);
-      for (let i = 0; i < n; i++) { const hinge = i ? o.s1 - .05 : o.s0 + .05; const q = pt(hinge, 0, st.y0); DOORS.push({ x: q.x, y: q.y, z: q.z, ang: i ? ang + Math.PI : ang, w: W2 / n, h: o.y1 - st.y0 - .06, glass: ext > 0 || o.ty === 'D', dir: i ? -1 : 1, cx: c.x, cz: c.z, half: W / 2, l: st.lvl, open: 0 }); }
+      for (let i = 0; i < n; i++) { const hinge = i ? o.s1 - .05 : o.s0 + .05; const q = pt(hinge, 0, o.y0); DOORS.push({ x: q.x, y: q.y, z: q.z, ang: i ? ang + Math.PI : ang, w: W2 / n, h: o.y1 - o.y0 - .06, glass: ext > 0 || o.ty === 'D', dir: i ? -1 : 1, cx: c.x, cz: c.z, half: W / 2, l: st.lvl, open: 0 }); }
       if (ext && st.lvl === 0) bar(o.s0, o.s1, st.y0 - .06, st.y0 + .026, t + .3, 0, 'xstone');
     } else if (o.ty === 'h') { bar(o.s0 - .05, o.s1 + .05, o.y0 - .04, o.y0 + .02, t + .4, 0, 'wood'); }
   }

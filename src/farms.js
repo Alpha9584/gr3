@@ -2,11 +2,12 @@
 let FAR = ''; // '~' while the parts are made that stand in for the inside when you look from a distance
 const WELLS = [], MAPV = [{ id: 0, x: -1, z: -.5, w: 73, h: 53 }], FARMPARTS = [];
 const farmAt = (x, z) => { for (const f of FARMS) { const b = f.box; if (b && x > b[0] && x < b[1] && z > b[2] && z < b[3] && inPoly(f.lotM, x, z)) return f; } return null; };
-const farmBy = p => FARMS.reduce((a, f) => Math.hypot(p.x - f.mid[0], p.z - f.mid[1]) < 50 ? FARMS.indexOf(f) + 1 : a, 0); // 0 is Farm 3
+const farmBy = p => inLLN(p.x) ? 3 : FARMS.reduce((a, f) => Math.hypot(p.x - f.mid[0], p.z - f.mid[1]) < 50 ? f.id : a, 0); // 0 is Farm 3, 3 is all of Louvain-la-Neuve
+const farmLv = (f, y) => f.lv.reduce((a, l) => l[1] <= y + .9 ? l[0] : a, f.lv[0][0]); // the floor of a building that somebody at this height is on
 const farmIn = (x, z) => { const f = farmAt(x, z); return !!f && f.feetM.some(p => inPoly(p, x, z)); };
 { // where the farms lie is known before anything is built
-  for (const f of FARMS) { FM = f.fit; f.yaw = -Math.atan2(FM.b, FM.a); const m = p => p.map(a => P(a[0], a[1])); f.lotM = m(f.lot); f.feetM = f.feet.map(m); f.pavedM = f.paved.map(p => m(p[1])); f.lawnM = f.lawn && m(f.lawn); f.treesM = f.trees.map(([x, y, s]) => [...P(x, y), s]); const X = f.lotM.map(a => a[0]), Z = f.lotM.map(a => a[1]); f.box = [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)]; f.mid = [(f.box[0] + f.box[1]) / 2, (f.box[2] + f.box[3]) / 2]; f.half = Math.max(f.box[1] - f.box[0], f.box[3] - f.box[2]) / 2; MAPV[f.id] = { id: f.id, ...f.view }; Object.assign(HOLE, f.holes); FM = null;
-    for (const [l, n, q, k, o] of f.rooms) { FM = f.fit; const w = q.map(a => P(...a)); FM = null; ROOMS.push({ n, l, y: o.out ? f.ground : f.lv.find(v => v[0] === l)[1], q: w.map(a => IP(...a)), k, farm: f.id, ...o }); } } }
+  for (const f of FARMS) { FM = f.fit; f.yaw = -Math.atan2(FM.b, FM.a); const m = p => p.map(a => P(a[0], a[1])); f.lotM = m(f.lot); f.feetM = f.feet.map(m); f.pavedM = f.paved.map(p => m(p[1])); f.lawnM = f.lawn && m(f.lawn); f.treesM = f.trees.map(([x, y, s]) => [...P(x, y), s]); const X = f.lotM.map(a => a[0]), Z = f.lotM.map(a => a[1]); f.box = [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)]; f.mid = [(f.box[0] + f.box[1]) / 2, (f.box[2] + f.box[3]) / 2]; f.half = Math.max(f.box[1] - f.box[0], f.box[3] - f.box[2]) / 2; MAPV[f.id] = { id: f.id, ...f.view }; Object.assign(HOLE, f.holes); FM = null; f.storey ??= 3.2;
+    for (const [l, n, q, k, o] of f.rooms) { FM = f.fit; const w = q.map(a => P(...a)); FM = null; ROOMS.push({ n, l, y: o.out ? f.ground : f.lv.find(v => v[0] === l)[1], q: w.map(a => IP(...a)), k, farm: f.id, lamp: f.lamp?.[l], ...o }); } } }
 
 /* ---------- what is drawn from how far ---------- */
 function farmPart(me, zone, m) { const q = /^F(\d)(~?)/.exec(zone); if (!q) return; const M = me.material, inside = M.userData?.space === 'i' && !me.userData.shell; FARMPARTS.push({ me, f: FARMS.find(f => f.id === +q[1]), far: !!q[2], inn: inside || /^(glass|grime|contact)$/.test(m || M.name) }); }
@@ -21,8 +22,8 @@ function leanRoof(m, q, ys, open) { // a roof with one slope, or flat; the gap d
   for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; quad('zinc', lo[i], lo[j], w[j], w[i]); quad('zinc', lo[j], lo[i], w[i], w[j]); if (open) continue; const c = lo[0].clone().add(lo[1]).add(lo[2]).add(lo[3]).multiplyScalar(.25), b = Math.min(...ys) - .75, s = p => { const d = Math.hypot(c.x - p.x, c.z - p.z); return p.clone().add(V3((c.x - p.x) / d * .42, 0, (c.z - p.z) / d * .42)); }, a0 = s(lo[i]), a1 = s(lo[j]), z0 = a0.clone().setY(b), z1 = a1.clone().setY(b); if (Math.max(a0.y, a1.y) - b < .1) continue; quad('e', z0, z1, a1, a0); quad('e', z1, z0, a0, a1); }
 }
 function buildFarms() {
-  const X = (n, color, o = {}) => MAT[n] || mat(n, 'x', { color, roughness: .85, ...o }); X('sboard', '#714b67', { roughness: .6 }); X('swhite', '#eeeeea', { roughness: .6 }); X('sconc', '#b4b1a8'); X('hwin', '#1c262c', { roughness: .15 });
-  const k = seed; seed = 4242; farmKinds(); farmArt(); for (const f of FARMS) buildFarm(f); FM = null; FAR = ''; seed = k; // the rest of the world keeps its own row of random numbers
+  const X = (n, color, o = {}) => MAT[n] || mat(n, 'x', { color, roughness: .85, ...o }); X('sboard', '#714b67', { roughness: .6 }); mat('stones', 'x', { color: '#8f908d' }, 'gravel', 1.25); X('swhite', '#eeeeea', { roughness: .6 }); X('sconc', '#b4b1a8'); X('hwin', '#1c262c', { roughness: .15 });
+  const k = seed; seed = 4242; farmKinds(); farmArt(); llnKinds(); llnArt(); for (const f of FARMS) buildFarm(f); FM = null; FAR = ''; seed = k; // the rest of the world keeps its own row of random numbers
 }
 function buildFarm(f) {
   FM = f.fit; const slabs = f.slabs.map(([y, m, p, ...h]) => ({ y, m, p, h })), ceils = f.ceils.map(([y, p, ...h]) => ({ y, p, h })), g = f.ground;
@@ -39,10 +40,18 @@ function buildFarm(f) {
   const rooms = ROOMS.filter(r => r.farm === f.id); buildFloors([], [], [], rooms); furnish(rooms);
 }
 function farmSign(f, t, x, y, a, b) { // the boards look towards the bottom of the plan: that is the road side
-  const ry = f.yaw, [X, Z] = P(x, y), g = f.ground, n = [Math.sin(ry), Math.cos(ry)]; // a plane turned by ry looks along n
+  const ry = f.yaw, [X, Z] = P(x, y), g = f.signY ?? f.ground, n = [Math.sin(ry), Math.cos(ry)]; // a plane turned by ry looks along n
   if (t === 'wall') { const m = picture(MAT.xlogo, 2.8, .9, X + n[0] * .24, a, Z + n[1] * .24, ry); return m; }
   const m = canvasMat('farm_' + f.id, 1024, 300, (c, w, h) => { c.fillStyle = '#714b67'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '800 128px system-ui,sans-serif'; c.fillText(t, w / 2, h / 2 + 6, w - 70); }, { space: 'x' });
   const u = [Math.cos(ry), -Math.sin(ry)], w = 3.4; box('sboard', w + .1, 1.1, .08, X, g + 2.55, Z, ry); picture(m, w, 1, X + n[0] * .05, g + 2.55, Z + n[1] * .05, ry); for (const s of [-1.45, 1.45]) { box('frame', .1, 3.1, .1, X + u[0] * s - n[0] * .1, g + 1.55, Z + u[1] * s - n[1] * .1, ry); collider(X + u[0] * s, Z + u[1] * s, -ry, .08, .1, g - 1, g + 3); }
+}
+
+const farmPaved = (x, z) => { const f = farmBy({ x, z }); return !!f && FARMS[f - 1].pavedM.some(p => inPoly(p, x, z)); };
+function farmYard(f) { // the gravel yard beside the long wing of Farm 2: a wire fence with an open gate, charging points and the cars that hang on them
+  const g = f.ground, m = canvasMat('wirefence', 512, 320, (c, w, h) => { c.strokeStyle = '#3c4a43'; c.lineWidth = 3; for (let x = 0; x <= w; x += 512 / 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); } c.lineWidth = 5; for (const y of [3, 80, 160, 240, 317]) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); } }, { alpha: 1, space: 'x' });
+  const line = (a, b) => { const p = P(...a), q = P(...b), L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.round(L / 2.5), ang = Math.atan2(q[1] - p[1], q[0] - p[0]), at = i => [p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n]; for (let i = 0; i <= n; i++) { const [x, z] = at(i); box('frame', .07, 1.75, .07, x, g + .87, z, -ang); if (i === n) break; const e = at(i + 1), v = [V3(x, g + .06, z), V3(e[0], g + .06, e[1]), V3(e[0], g + 1.66, e[1]), V3(x, g + 1.66, z)]; quad(m.name, ...v, [[0, 0], [1, 0], [1, 1], [0, 1]]); quad(m.name, v[1], v[0], v[3], v[2], [[1, 0], [0, 0], [0, 1], [1, 1]]); } collider((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, ang, L / 2, .05, g - .2, g + 1.7); };
+  line([-62, 330], [-62, 924]); line([-62, 330], [146, 330]); line([-62, 924], [4, 924]); line([116, 924], [146, 924]); line([4, 924], [6, 868]); // the last piece is the gate, folded back
+  for (let i = 0; i < 12; i++) { const y = 372 + i * 41.5, [x, z] = P(-20, y); if (i % 2 === 0) { const c = P(-56, y + 20.7); put('charger', c[0], g + .03, c[1], f.yaw + Math.PI / 2); } if (i === 3 || i === 8 || i === 11) continue; put((i === 6 ? 'car_' : 'carOdoo_') + carShapeOf(i + 11), x, g + .035, z, f.yaw + (i % 3 ? Math.PI : 0), 1, i === 6 ? '#3b444c' : i % 2 ? '#f4f5f5' : '#eceeee'); }
 }
 
 /* ---------- furniture that only these places have ---------- */
@@ -72,7 +81,7 @@ function farmArt() {
 }
 /* rooms of any size: W wide and D deep, p(name, across, down, turn) */
 function farmRoom(r, f, p, y, A, { chairs, plant, screenArt }) {
-  const { W, D } = f, free = (a, b, k) => !blocked(...f.at(a, b), y, k), PI = Math.PI, H = PI / 2;
+  const { W, D } = f, free = (a, b, k) => !blocked(...f.at(a, b), y, k), PI = Math.PI, H = PI / 2; if (r.farm > 2) llnRoom(r, f, p, y, A, { plant });
   switch (r.k) {
     case 'wcF': { const n = Math.max(1, Math.floor((W - .1) / 1.02)); for (let i = 0; i < n; i++) { if (!free(.55 + i * 1.02, .8, 1.15)) continue; p('wc', .55 + i * 1.02, .38, 0); if (i) p('stall', .04 + i * 1.02, .74, 0); } for (let a = .6; a < W - .4; a += .8) if (free(a, D - .4, 1)) p('basin', a, D - .27, PI); break; }
     case 'coffee': { for (let i = 0; i < Math.floor((W - .3) / 1.02); i++) if (free(.65 + i * 1.02, .4, .95)) p('counter', .65 + i * 1.02, .34, 0); if (free(.9, .4, .95)) p('coffee', .9, .33, 0); if (D > 2.6 && W > 2.6) { const n = W > 4.6 ? 2 : 1; for (let i = 0; i < n; i++) { const a = W * (i + .5) / n, b = D * .62; if (!free(a, b, 1.35)) continue; p('ltable', a, b, 0, .85); for (const s of [-1, 1]) for (const o of [-.45, .45]) p('chair', a + o, b + s * .62, s > 0 ? PI : 0); } } if (free(W - .4, D - .5, 1)) p('fridge', W - .4, D - .5, -H); break; }
@@ -87,4 +96,4 @@ function farmRoom(r, f, p, y, A, { chairs, plant, screenArt }) {
 }
 
 /* ---------- on the maps ---------- */
-function farmGround(g, l, path) { for (const f of FARMS) { path(f.lotM); g.fillStyle = 'rgba(255,255,255,.96)'; g.fill(); for (const p of f.pavedM) { path(p); g.fillStyle = l ? '#eef1ee' : '#e9ece6'; g.fill(); } if (f.lawnM) { path(f.lawnM); g.fillStyle = '#d5e3c8'; g.fill(); } if (!l) for (const [x, z, s] of f.treesM) { path(Array.from({ length: 18 }, (_, i) => [x + Math.cos(i * .349) * 2.6 * s, z + Math.sin(i * .349) * 2.6 * s])); g.fillStyle = '#a9c39a'; g.fill(); } } }
+function farmGround(g, l, path, s) { g.lineCap = 'round'; for (const r of LLR.ways) { g.strokeStyle = r.k === 'footway' || r.k === 'track' ? '#e9e5d6' : '#d8d5c9'; g.lineWidth = r.w * s; path(r.p, 1); g.stroke(); } for (const f of FARMS) { path(f.lotM); g.fillStyle = 'rgba(255,255,255,.96)'; g.fill(); if (l === -1 && f.id === 3) { path([[975, 20], [1304, 20], [1304, 215], [975, 215]].map(a => llnP(...a))); g.fillStyle = '#b9bdc2'; g.fill(); } for (const p of f.pavedM) { path(p); g.fillStyle = l ? '#eef1ee' : '#e9ece6'; g.fill(); } if (f.lawnM) { path(f.lawnM); g.fillStyle = '#d5e3c8'; g.fill(); } if (!l) for (const [x, z, s] of f.treesM) { path(Array.from({ length: 18 }, (_, i) => [x + Math.cos(i * .349) * 2.6 * s, z + Math.sin(i * .349) * 2.6 * s])); g.fillStyle = '#a9c39a'; g.fill(); } } }
