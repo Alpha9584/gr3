@@ -6,20 +6,26 @@ Open `index.html` in Chrome (tested). Other recent browsers with WebGL 2 should 
 - `src/build.js`: materials, walls, roofs, stairs, collision
 - `src/props.js`: furniture, garden, cars, landscape
 - `src/sunlight.js`: the three shadow maps of the sun, haze, sun shafts
-- `src/upscale.js`: draws fewer pixels when the graphics chip is too slow, enlarges the picture, and prepares all shaders while the game loads
-- `src/lod.js`: simple versions of furniture and cars for far away
+- `src/upscale.js`: draws fewer pixels when the graphics chip is too slow, enlarges the picture, prepares all shaders while the game loads, and draws the shapes first, so that nothing hidden is painted
+- `src/lod.js`: simple versions of furniture and cars for far away, and one shape from many things that look the same (`gather()`), for fewer draw calls
 - `src/ground.js`: the ground (grass, earth, pavers, asphalt and gravel mixed by height) and the grass blades
-- `src/trees.js`: trees with less detail far away
+- `src/grow.js`: grows the trees and bushes, and moves them: wind, pushes, falling leaves, footprints in the grass
+- `src/trees.js`: far trees are one flat picture, baked from the real tree on 16 sides with its colour, surface direction and depth, so that it gets the same light. Between two distances both versions are blended; only the distance counts, never the time
 - `src/windows.js`: the rooms behind the village windows, and the light in the pool
 - `src/real.js`: weathering, reflections, contact shadows, skipping rooms that cannot be seen
 - `src/roads.js`: public roads, village, cars, traffic
 - `src/sites.js`: Farm 1 and Farm 2 as fenced building sites
 - `src/life.js`: baked indoor light, people, rain, recorded sounds
+- `src/mood.js`: dust in the evening sun, fireflies, birds, lightning
+- `tools/trees/`: makes `assets/leaves.js`: pictures of twigs, bed plants and lawn. `twigs.py` makes the twigs of the trees
+- `tools/models.mjs`: makes `assets/more.js`: furniture, plants and small objects from Poly Haven models (CC0)
+- `tools/sky.py`: makes `assets/sky.js` from Poly Haven skies (CC0)
 - `src/play.js`: driving, talking, the Duck Attack arcade game
 - `src/folk.js`: Youssef, Wajih, Hamza, Mark, the swimmer, the man in the kitchen, Cécile, MAO the duck man, and the rusty car
 - `src/boss.js`: Fabien. How he finds his way, what he can see, and the chase
 - `src/online.js`: other players, riding along in their cars
 - `src/report.js`: Ctrl + H saves a picture with your marks and text as a PNG in the download folder. `python3 tools/report.py` prints the place and the marked objects
+- `tools/profile.mjs`: finds what costs the most time. `node tools/profile.mjs` measures 4 fixed places, `node tools/profile.mjs report.png` the place of a Ctrl + H report, and `--compare work/profile/<run>.json` shows the change since an earlier run. Close the game first. It needs Google Chrome and playwright-core. The other options are at the top of the file
 - `src/save.js`: keeps your day (tasks, ducks, place, time) in the browser, so that a refresh does not reset it
 - `src/guns.js`: guns, for players only
 - `src/chat.js`: chat, whispers (`/whisper`, `/r`), scoreboard, the "What's new" screen (change `NEWS` to show it again)
@@ -51,7 +57,7 @@ The surface textures in `assets/tex.js` are KTX2 files. `tools/ktx2.py` makes th
 - Roof and ground heights, garden and parking layout: Service public de Wallonie, LiDAR 2021-2022 and orthophotos from 2021 to 2026
 - People and their movement: Microsoft Rocketbox avatars (MIT, © 2020 Microsoft). Some clothes, colours and hair were changed for this game
 - Recorded sounds: OpenGameArt contributors (CC0)
-- Materials, skies, leaves and some furniture: Poly Haven (CC0). Font: Caveat (OFL). Engine: three.js (MIT). Texture decoder: Basis Universal (Apache 2.0). Mesh simplifier: meshoptimizer (MIT)
+- Materials, skies, trees, plants, furniture and small objects: Poly Haven (CC0). Lawn: ambientCG (CC0). Font: Caveat (OFL). Engine: three.js (MIT). Texture decoder: Basis Universal (Apache 2.0). Mesh simplifier: meshoptimizer (MIT). Twigs of the trees: ez-tree (MIT, copyright (c) 2024 Daniel Greenheck)
 
 Indoor light in `assets/light.js` was calculated from the building in `src/plan.js`. If you move walls or windows, the light there will not follow until it is recalculated. The same goes for `assets/vis.js`, which lists the rooms visible from each spot.
 
