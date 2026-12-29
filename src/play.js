@@ -4,6 +4,7 @@
 const FLEET = []; let engine;
 function buildFleet() { // every parked Odoo car can be taken; it leaves its instanced mesh the first time you get in
   for (const v of INST.values()) if (/^car(Odoo|Rust)/.test(v.name)) v.a.forEach((a, i) => FLEET.push({ x: a[0], y: a[1], z: a[2], r: a[3], v: 0, steer: 0, set: v, i }));
+  plugFleet();
 }
 const carAxis = c => [Math.cos(c.r), -Math.sin(c.r)];
 function carInside(x, z, r, y, L) { // how deep the car is in walls and trunks: two turned boxes overlap when they do so along all four of their axes
@@ -24,6 +25,7 @@ function carHits(x, z, r, y) { // more than 0: the car touches something. It cou
 const carInWay = (x, z, y) => FLEET.some(c => { if (!c.g || Math.abs(c.y - y) > 1.2) return false; const [ax, az] = carAxis(c), dx = x - c.x, dz = z - c.z; return Math.abs(dx * ax + dz * az) < 2.6 && Math.abs(-dx * az + dz * ax) < 1.4; });
 function freeCollider(c) { const k = COL.find(k => Math.abs(k.cx - c.x) < .02 && Math.abs(k.cz - c.z) < .02 && k.hw > 2); if (k) { k.cx = k.cz = 1e4; k.y0 = k.y1 = -99; } }
 function ownBody(c) {
+  unplug(c);
   if (!c.g) { // swap the instance for a car of its own
     c.g = ownCar(c);
     const b = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.7).rotateX(-Math.PI / 2), BLOB.m); b.position.y = .03; b.userData.noAO = 1; c.g.add(b); c.g.rotation.order = 'YXZ'; scene.add(c.g);
@@ -126,7 +128,7 @@ function talkTo(p) {
 }
 function extraUse() { // called when nothing more important is in reach
   { const r = rideUse(); if (r) return r; }
-  if (G.y < 2 && G.y > -1 && !playing('boss')) { const c = FLEET.filter(c => !c.by).map(c => [Math.hypot(c.x - G.x, c.z - G.z), c]).sort((a, b) => a[0] - b[0])[0]; if (c && c[0] < 2.6 && Math.abs(c[1].y - G.y) < 1) return [c[1].set.name === 'carRust' ? 'Drive the old BMW' : 'Drive the car', () => enterCar(c[1])]; }
+  if (!playing('boss')) { const c = FLEET.filter(c => !c.by && Math.abs(c.y - G.y) < 1.1 && Math.hypot(c.x - G.x, c.z - G.z) < 5).map(c => { const [ax, az] = carAxis(c), dx = G.x - c.x, dz = G.z - c.z; return [Math.hypot(Math.max(0, Math.abs(dx * ax + dz * az) - 2.1), Math.max(0, Math.abs(-dx * az + dz * ax) - .9)), c]; }).sort((a, b) => a[0] - b[0])[0]; /* how far you are from the bodywork, not from the middle of the car */ if (c && c[0] < 1.35) return c[1].plug ? ['Unplug the car', () => unplug(c[1], true)] : [c[1].set.name === 'carRust' ? 'Drive the old BMW' : 'Drive the car', () => enterCar(c[1])]; }
   { const a = arcUse() || lunchUse(); if (a) return a; }
   let b = null, bd = 1.7; for (const p of CREW) { if (p.boss || !p.g.parent || Math.abs(p.y - G.y) > .6) continue; const dx = p.x - G.x, dz = p.z - G.z, d = Math.hypot(dx, dz); if (d < bd && (-dx * Math.sin(G.yaw) - dz * Math.cos(G.yaw)) / d > .6) { bd = d; b = p; } } return b && (b.net ? ['Say hello to ' + b.net.name, () => { NET.ws?.send(JSON.stringify({ t: 'h', to: b.net.id })); toast('You', 'say hello to ' + b.net.name + '.'); }] : ['Say hello', () => talkTo(b)]);
 }

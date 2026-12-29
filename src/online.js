@@ -26,7 +26,7 @@ function netLabel() { const e = $('online'), n = [...NET.others.values()].map(o 
 function dropBody(o) { if (o.p?.stick) scene.remove(o.p.stick); if (o.p) { scene.remove(o.p.g); CREW.splice(CREW.indexOf(o.p), 1); } gunGone(o); if (o.carTag) scene.remove(o.carTag); o.p = o.gun = o.carTag = null; }
 const r2 = v => Math.round(v * 100) / 100;
 function netSend(now) { // eight times a second while something changes, otherwise a sign of life
-  if (!NET.id || NET.ws?.readyState !== 1 || now - NET.t < 125) return; const c = G.car, host = bossHost() === NET.id && G.mode === 'play', md = G.mode === 'fired' || G.dead ? 3 : G.mode !== 'play' ? 0 : FB.off || G.grace > 0 || playing() ? G.low > .5 && !c ? 5 : 2 : G.low > .5 && !c ? 4 : 1;
+  if (!NET.id || NET.ws?.readyState !== 1 || now - NET.t < 125) return; const c = G.car, host = bossHost() === NET.id && G.mode === 'play', md = G.mode === 'fired' || G.dead || G.shuttle ? 3 : G.mode !== 'play' ? 0 : FB.off || G.grace > 0 || playing() ? G.low > .5 && !c ? 5 : 2 : G.low > .5 && !c ? 4 : 1;
   const s = [r2(G.x), r2(G.y), r2(G.z), r2(G.yaw + Math.PI), r2(Math.hypot(G.sx || 0, G.sz || 0)), md, c ? FLEET.indexOf(c) : G.ride ? -2 - FLEET.indexOf(G.ride.car) : -1, ...(c ? [r2(c.r), r2(c.v), r2(c.steer)] : [0, 0, 0]), GUN.on ? r2(G.pitch) : 9], f = host ? [r2(FB.x), r2(FB.y), r2(FB.z), r2(FB.ry), r2(FB.sp), FB.t ?? -1, FB.see ? 1 : FB.know ? 2 : 0, FB.shout] : undefined;
   const k = JSON.stringify([s, f]); if (k === NET.seen && now - NET.t < 1500) return; NET.seen = k; NET.t = now; NET.ws.send(JSON.stringify({ t: 's', s, f }));
 }
@@ -62,6 +62,7 @@ function enterRide(o, seat = 0) {
   toast('Riding with ' + o.name, TOUCH ? 'Draw your gun to lean out of the window. The white button gets you out.' : 'Press G to lean out of the window with your gun, E to get out.');
 }
 function leaveRide(force) {
+  if (force && G.shuttle) shuttleOff();
   const R = G.ride; if (!R) return true; const c = R.car, at = besideCar(c); if (!at && !force) { toast('No room to get out here', 'Wait for a better spot.'); return false; }
   const [x, z] = at || resolve(c.x, c.z, c.y), y = at ? at[2] : Math.max(c.y, floorAt(x, z, c.y + .2)); Object.assign(G, { x, z, y, eye: y, vy: 0, sx: 0, sz: 0, ride: null, shadow: null }); document.body.classList.remove('riding'); sfx('door', .5); return true;
 }

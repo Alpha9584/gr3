@@ -48,7 +48,7 @@ function shapeCar(p, v) {
   return g;
 }
 function carSet(e, n = e.a.length) {
-  const o = new THREE.Object3D(), k = KIND[e.name], S = { e, n, gone: new Set(), m: [], c: [], near: [], far: [] }; e.cars = S; CARSETS.push(S);
+  const o = new THREE.Object3D(), k = KIND[e.name], S = { e, n, wreck: /^carWreck/.test(e.name), gone: new Set(), m: [], c: [], near: [], far: [] }; e.cars = S; CARSETS.push(S);
   e.a.forEach((v, i) => { o.position.set(v[0], v[1], v[2]); o.rotation.set(0, v[3], 0); o.updateMatrix(); S.m[i] = o.matrix.clone(); S.c[i] = new THREE.Color(v[5] || '#fff'); });
   for (const [list, parts] of [[S.near, k.parts], [S.far, k.far]]) for (const p of parts) { const im = new THREE.InstancedMesh(p.geo, p.mat, n); if (p.mat.userData.tint) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); for (let i = 0; i < n; i++) im.setMatrixAt(i, S.m[i]); im.computeBoundingSphere(); im.castShadow = !p.mat.transparent; im.receiveShadow = true; im.frustumCulled = !e.moving; if (p.mat.transparent) im.renderOrder = 3; im.matrixAutoUpdate = false; list.push(im); scene.add(im); }
   return S;
@@ -57,7 +57,7 @@ let carKey = '';
 function sortCars(p, force) { // choose the detail of every parked car
   const k = Math.round(p.x / 1.5) + ',' + Math.round(p.z / 1.5) + ',' + Math.round(p.y / 3); if (k === carKey && !force) return; carKey = k; for (const S of CARSETS) if (!S.e.moving) fillCars(S, p);
 }
-function fillCars(S, p) { const R = [6, 9, 13][G.quality], a = [], b = []; for (let i = 0; i < S.n; i++) { if (S.gone.has(i)) continue; const e = S.m[i].elements, d = Math.hypot(e[12] - p.x, e[13] - p.y, e[14] - p.z); if (d < 900) (d < R ? a : b).push(i); } for (const [L, ix] of [[S.near, a], [S.far, b]]) for (const im of L) { ix.forEach((i, j) => { im.setMatrixAt(j, S.m[i]); if (im.instanceColor) im.setColorAt(j, S.c[i]); }); im.count = ix.length; im.visible = ix.length > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } }
+function fillCars(S, p) { const R = [6, 9, 13][G.quality], a = [], b = []; for (let i = 0; i < S.n; i++) { if (S.gone.has(i)) continue; const e = S.m[i].elements, d = Math.hypot(e[12] - p.x, e[13] - p.y, e[14] - p.z); if (d < (S.wreck ? 170 : 900)) (d < R ? a : b).push(i); } for (const [L, ix] of [[S.near, a], [S.far, b]]) for (const im of L) { ix.forEach((i, j) => { im.setMatrixAt(j, S.m[i]); if (im.instanceColor) im.setColorAt(j, S.c[i]); }); im.count = ix.length; im.visible = ix.length > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } }
 function ownCar(c) { // a car of its own, with wheels that roll and steer
   const K = KIND[c.set.name], g = new THREE.Group(), body = c.body = new THREE.Group(); g.add(body); /* the body leans on its springs, the wheels stay on the ground */ c.wheels = []; for (const s of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const w = new THREE.Group(); w.position.set(K.ax[s[0] > 0 ? 0 : 1], K.wr, s[1] * .78); w.rotation.order = 'YXZ'; const sp = new THREE.Group(); w.add(sp); g.add(w); c.wheels.push({ w, sp, front: s[0] > 0 }); }
   for (const p of K.parts) { const add = (geo, to) => { const pm = p.mat.name === 'paint' ? (c.paint ||= Object.assign(p.mat.clone(), { onBeforeCompile: p.mat.onBeforeCompile, customProgramCacheKey: p.mat.customProgramCacheKey })) : p.mat; const m = new THREE.Mesh(geo, pm); m.castShadow = !p.mat.transparent; m.receiveShadow = true; if (p.mat.transparent) m.renderOrder = 3; to.add(m); };
@@ -123,7 +123,7 @@ function buildTraffic() {
 }
 function traffic(dt) {
   if (!TR.sets) return; const P = TR.path; TR.c.forEach((c, i) => { let gap = 99; for (const q of TR.c) if (q !== c && q.d === c.d) { const g = ((q.s - c.s) * c.d + TR.len) % TR.len; gap = Math.min(gap, g); } const stop = d => Math.sqrt(12 * Math.max(0, d)); let v = Math.min(c.v, stop(gap - 8)), side = 1.75;
-    if (c.x !== undefined && G.mode === 'play') for (const o of [G, ...FLEET.filter(f => f.g && f !== G.car)]) { // you, and any car you left on the road
+    if (c.x !== undefined && G.mode === 'play') for (const o of [G, ...FLEET.filter(f => f.g && f !== G.car), ...(SH.ph && !G.shuttle ? [SH] : [])]) { // you, and any car you left on the road
       const dx = o.x - c.x, dz = o.z - c.z, f = dx * c.ux + dz * c.uz, w = -dx * c.uz + dz * c.ux; if (f < -7 || f > 60 || Math.abs(w) > 6) continue;
       if (o === G && G.car && Math.cos(G.car.r) * c.ux - Math.sin(G.car.r) * c.uz < 0 && w + c.side > -2) side = Math.min(2.7, Math.max(1.75, w + c.side + 2.3)); // you are coming the other way: move over
       if (f > 0 && Math.abs(w) < 2.05) v = Math.min(v, stop(f - 8)); }
