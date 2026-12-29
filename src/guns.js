@@ -1,4 +1,4 @@
-/* Guns: players can shoot each other. Four hits and you are out. The colleagues cannot be hit. */
+/* Guns: players can shoot each other. Four hits and you are out. What happens to the colleagues is in people.js. */
 const GUN = { hp: 4, max: 4, every: .32, range: 90, safe: 0, cool: 0, heal: 0, kick: 0, kills: 0, last: 0, shots: [], on: false, mark: 0 };
 function gunMesh() { // a small pistol, barrel towards -z, grip at the origin
   const M = (c, r, m) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, emissive: c, emissiveIntensity: .35 }), dark = M('#4a5058', .42, .15), grip = M('#5a4152', .8, 0), g = new THREE.Group(), b = (m, w, h, d, x, y, z, rx = 0) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); q.position.set(x, y, z); q.rotation.x = rx; q.userData.noAO = 1; g.add(q); };
@@ -39,25 +39,25 @@ function aimedAt(o, d, max) { // the nearest player on the line of fire
   } return [best, bs];
 }
 function shoot() {
-  const p = cam.position, k = Math.cos(G.pitch), o = [p.x, p.y, p.z], d = [-Math.sin(G.yaw) * k, Math.sin(G.pitch), -Math.cos(G.yaw) * k], run = bulletRun(o, d, GUN.range), [q, s] = aimedAt(o, d, run), e = o.map((v, i) => v + d[i] * s), m = GUN.muzzle || o;
-  GUN.cool = GUN.every; GUN.kick = 1; GUN.last = performance.now(); GUN.safe = 0; flash(m, e, !q && run < GUN.range); bang(0); if (q) { GUN.mark = .22; if (AC && !G.mute) tone(1250, 900, .06, .12, 'triangle', .03); }
+  const p = cam.position, k = Math.cos(G.pitch), o = [p.x, p.y, p.z], d = [-Math.sin(G.yaw) * k, Math.sin(G.pitch), -Math.cos(G.yaw) * k], run = bulletRun(o, d, GUN.range), [q0, s0] = aimedAt(o, d, run), [hit, s] = colleagueHit(o, d, s0), q = hit ? null : q0, e = o.map((v, i) => v + d[i] * s), m = GUN.muzzle || o;
+  GUN.cool = GUN.every; GUN.kick = 1; GUN.last = performance.now(); GUN.safe = 0; flash(m, e, !q && !hit && run < GUN.range); bang(0); panic(G.x, G.z, G.y); if (hit) wound(hit, e, d); if (q) splash(...e, d[0], d[2], 14); if (q || hit) { GUN.mark = .22; if (AC && !G.mute) tone(1250, 900, .06, .12, 'triangle', .03); }
   if (NET.ws?.readyState === 1 && NET.id) NET.ws.send(JSON.stringify({ t: 'b', p: [...m, ...e].map(r2), to: q ? q.id : 0 }));
 }
 function flash(a, b, dust) { const s = GUN.shots.reduce((x, y) => x.t < y.t ? x : y), A = V3(...a), B = V3(...b), n = Math.max(.1, A.distanceTo(B)); s.t = .07; s.l.visible = s.f.visible = true; s.l.position.copy(A).lerp(B, .5); s.l.lookAt(B); s.l.scale.set(1, 1, n); s.f.position.copy(A); s.f.scale.setScalar(.16 + Math.random() * .1); if (dust) puff(b[0], b[1], b[2], 0, 0, .3, .7, true); }
 function bang(d) { if (!AC || G.mute) return; const v = 1 / (1 + d / 9); if (v < .02) return; burst(1500, .5, .13, .55 * v); burst(260, .7, .24, .8 * v, 'lowpass'); tone(170, 45, .12, .3 * v, 'triangle'); }
 /* messages from the others: a shot, and who was put out by whom */
 function gunGot(m) {
-  if (m.t === 'k') { const a = NET.others.get(m.id), by = NET.others.get(m.by); if (!a) return; a.shotAt = performance.now(); if (m.by === NET.id) { GUN.kills++; toast('You got ' + a.name, GUN.kills > 1 ? 'That makes ' + GUN.kills + '.' : 'Your first one today.'); sfx('good', .5); } else say('', (by?.name || 'Someone') + ' got ' + a.name + '.'); return; }
-  const o = NET.others.get(m.id), p = m.p; if (!o || !Array.isArray(p)) return; o.gunAt = performance.now(); if (G.mode === 'title') return; const a = p.slice(0, 3), b = p.slice(3); flash(a, b, !m.to); bang(Math.hypot(a[0] - cam.position.x, a[1] - cam.position.y, a[2] - cam.position.z)); if (m.to === NET.id) hurt(o, a);
+  if (m.t === 'k') { const a = NET.others.get(m.id), by = NET.others.get(m.by); if (!a) return; a.shotAt = performance.now(); if (m.by === m.id) { say('', a.name + ' got knocked out by Wajih.'); return; } if (a.x !== undefined) stain(a.x, a.z, a.y, 1.4, 6); if (m.by === NET.id) { GUN.kills++; toast('You got ' + a.name, GUN.kills > 1 ? 'That makes ' + GUN.kills + '.' : 'Your first one today.'); sfx('good', .5); } else say('', (by?.name || 'Someone') + ' got ' + a.name + '.'); return; }
+  const o = NET.others.get(m.id), p = m.p; if (!o || !Array.isArray(p)) return; o.gunAt = performance.now(); if (G.mode === 'title') return; const a = p.slice(0, 3), b = p.slice(3); flash(a, b, !m.to); bang(Math.hypot(a[0] - cam.position.x, a[1] - cam.position.y, a[2] - cam.position.z)); panic(a[0], a[2], a[1] - 1.5); if (m.to) { const h = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1; splash(...b, (b[0] - a[0]) / h, (b[2] - a[2]) / h, 14); } if (m.to === NET.id) hurt(o, a);
 }
 function hurt(o, a) {
-  if (inGame() || G.mode !== 'play' || G.dead || FB.beat || GUN.safe > 0) return; GUN.hp--; GUN.heal = 10; hearts(); const e = $('ouch'), r = Math.atan2(-(a[0] - G.x), -(a[2] - G.z)) - G.yaw; e.style.setProperty('--a', -r + 'rad'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); if (AC && !G.mute) tone(210, 70, .18, .4, 'sine'); if (GUN.hp > 0) return;
+  if (inGame() || G.mode !== 'play' || G.dead || held() || GUN.safe > 0) return; GUN.hp--; GUN.heal = 10; hearts(); const e = $('ouch'), r = Math.atan2(-(a[0] - G.x), -(a[2] - G.z)) - G.yaw; e.style.setProperty('--a', -r + 'rad'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); if (AC && !G.mute) tone(210, 70, .18, .4, 'sine'); if (GUN.hp > 0) return;
   leaveRide(true); if (G.car) leaveCar(true); Object.assign(G, { dead: .001, shotBy: o, keys: {}, joy: null, fall: G.yaw }); draw(false); useFn = null; $('use').classList.remove('on'); NET.ws?.send(JSON.stringify({ t: 'k', by: o.id })); say('', o.name + ' got you.'); sfx('step', 1);
 }
 function guns(dt) {
-  if (!GUN.view) return; const play = G.mode === 'play' && !G.dead && !FB.beat; for (const s of GUN.shots) if (s.t > 0 && (s.t -= dt) <= 0) s.l.visible = s.f.visible = false; GUN.cool -= dt; if (play) GUN.safe -= dt; if (GUN.mark > 0) GUN.mark -= dt; $('dot').classList.toggle('hit', GUN.mark > 0);
+  if (!GUN.view) return; const play = G.mode === 'play' && !G.dead && !held(); for (const s of GUN.shots) if (s.t > 0 && (s.t -= dt) <= 0) s.l.visible = s.f.visible = false; GUN.cool -= dt; if (play) GUN.safe -= dt; if (GUN.mark > 0) GUN.mark -= dt; $('dot').classList.toggle('hit', GUN.mark > 0);
   if (play && GUN.hp < GUN.max && (GUN.heal -= dt) <= 0) { GUN.hp++; GUN.heal = 4; hearts(); }
-  if (GUN.on && (G.car || G.dead || FB.beat)) draw(false); const v = GUN.view; v.visible = GUN.on && G.mode === 'play'; if (!v.visible) { GUN.trigger = false; return; }
+  if (GUN.on && (G.car || G.dead || held())) draw(false); const v = GUN.view; v.visible = GUN.on && G.mode === 'play'; if (!v.visible) { GUN.trigger = false; return; }
   GUN.kick *= Math.exp(-dt * 13); const k = GUN.kick, b = Math.sin(G.bob * 4.3) * .006 * (G.amp || 0), tall = cam.aspect < .8 ? .55 : 1; v.quaternion.copy(cam.quaternion); v.position.copy(cam.position).add(V3(.17 * tall, -.17 + b - Math.max(0, GUN.cool - .1) * .1 * (1 - k), -.42 + k * .06).applyQuaternion(cam.quaternion)); v.rotateX(k * .2); v.rotateY(.03);
   v.updateMatrixWorld(true); const m = V3(0, .055, -.17).applyMatrix4(v.matrixWorld); GUN.muzzle = [m.x, m.y, m.z]; if (play && GUN.trigger && GUN.cool <= 0) shoot();
 }

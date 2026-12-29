@@ -75,7 +75,7 @@ const WALKS = [['Male_Adult_02', [[398, 292], [404, 480], [410, 680]], true], ['
 function crew(dt) {
   const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z, fx = -Math.sin(G.yaw), fz = -Math.cos(G.yaw);
   for (const p of CREW) {
-    if (p.boss || p.net || p.self) continue; // these are moved in boss.js, online.js and folk.js
+    if (p.boss || p.net || p.self || p.loose) continue; // these are moved in boss.js, online.js and folk.js
     if (p.way) {
       const near = Math.hypot(G.x - p.x, G.z - p.z) < 1.15 && Math.abs(G.y - p.y) < 1.5; const w = p.way[p.i], dx = w[0] - p.x, dz = w[1] - p.z, d = Math.hypot(dx, dz); let v = 0;
       const stop = d > .1 && carInWay(p.x + dx / d * .7, p.z + dz / d * .7, p.y);
