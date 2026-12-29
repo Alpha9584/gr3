@@ -27,7 +27,7 @@ function flushInstances() {
   const o = new THREE.Object3D(), c = new THREE.Color();
   for (const e of INST.values()) if (treeKind.test(e.name)) continue; /* see trees.js */ else if (KIND[e.name].far) carSet(e); else for (const p of KIND[e.name].parts) { const { name, a } = e;
     const im = new THREE.InstancedMesh(p.geo, p.mat, a.length); a.forEach((v, i) => { o.position.set(v[0], v[1], v[2]); o.rotation.set(0, v[3], 0); o.scale.setScalar(v[4]); o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (p.mat.userData.tint) im.setColorAt(i, c.set(v[5] || '#fff')); });
-    im.castShadow = !p.mat.transparent && !/lamp|screen/.test(p.mat.name); im.receiveShadow = true; im.computeBoundingSphere(); im.userData.set = e; im.userData.room = e.room; statics.add(im);
+    im.castShadow = !p.mat.transparent && !/lamp|screen/.test(p.mat.name); im.receiveShadow = true; im.computeBoundingSphere(); im.userData.set = e; im.userData.room = e.room; if (e.room < 0) farmPart(im, e.zone); statics.add(im);
   }
 }
 async function loadModels(progress) {
@@ -40,7 +40,7 @@ async function loadModels(progress) {
 }
 /* pictures drawn on a canvas: room signs, screens, posters */
 function canvasMat(name, w, h, draw, o = {}) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = o.glow ? new THREE.MeshStandardMaterial({ color: '#000', emissive: '#fff', emissiveMap: t, emissiveIntensity: o.glow, roughness: .3 }) : new THREE.MeshStandardMaterial({ map: t, roughness: .7, transparent: !!o.alpha, alphaTest: o.alpha ? .3 : 0 }); m.name = name; m.userData = { space: o.space || 'i', metres: 1 }; MAT[name] = m; return m; }
-function picture(m, w, h, x, y, z, ry) { const me = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); me.position.set(x, y, z); me.rotation.y = ry; me.receiveShadow = true; statics.add(me); return me; }
+function picture(m, w, h, x, y, z, ry) { const me = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); me.position.set(x, y, z); me.rotation.y = ry; me.receiveShadow = true; farmPart(me, zoneOf(x, z, y)); statics.add(me); return me; }
 
 function makeKinds() {
   const d = [['wood', rb(1.6, .028, .8, .008), 0, .735, 0]]; for (const x of [-.72, .72]) { d.push(['white', bx(.06, .7, .06), x, .37, 0], ['white', bx(.07, .03, .7), x, .015, 0], ['white', bx(.05, .03, .66), x, .705, 0]); } d.push(['white', bx(1.4, .05, .04), 0, .68, 0]);
@@ -92,7 +92,7 @@ function makeKinds() {
 
 /* ---------- room layouts ---------- */
 function frame(q) { const p = PM(q), W = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), u = [(p[1][0] - p[0][0]) / W, (p[1][1] - p[0][1]) / W], D = ((p[3][0] - p[0][0]) * -u[1] + (p[3][1] - p[0][1]) * u[0]), v = [-u[1], u[0]], ang = -Math.atan2(u[1], u[0]), sk = ((p[3][0] - p[0][0]) * u[0] + (p[3][1] - p[0][1]) * u[1]) / D; return { W, D, ang, at: (a, b) => [p[0][0] + u[0] * (a + sk * b) + v[0] * b, p[0][1] + u[1] * (a + sk * b) + v[1] * b] }; }
-const blocked = (x, z, y, r) => DOORS.some(d => Math.abs(d.y - y) < 1 && Math.hypot(d.cx - x, d.cz - z) < r) || [HOLE.B, HOLE.D].some((h, i) => (i ? Math.abs(y - 4.1) < .2 : y > 3) && inPoly(PM(h.map(([a, b]) => [a + (a < 890 ? -14 : 14), b + (b < 580 ? -14 : 14)])), x, z)) || COL.some(c => c.hw < .52 && c.hd < .52 && c.hw === c.hd && c.y0 < y + 1 && c.y1 > y + .5 && Math.hypot(c.cx - x, c.cz - z) < c.hw + .75);
+const blocked = (x, z, y, r) => WELLS.some(w => Math.abs(w.y - y) < .3 && inPoly(w.big, x, z)) || DOORS.some(d => Math.abs(d.y - y) < 1 && Math.hypot(d.cx - x, d.cz - z) < r) || [HOLE.B, HOLE.D].some((h, i) => (i ? Math.abs(y - 4.1) < .2 : y > 3) && inPoly(PM(h.map(([a, b]) => [a + (a < 890 ? -14 : 14), b + (b < 580 ? -14 : 14)])), x, z)) || COL.some(c => c.hw < .52 && c.hd < .52 && c.hw === c.hd && c.y0 < y + 1 && c.y1 > y + .5 && Math.hypot(c.cx - x, c.cz - z) < c.hw + .75);
 /* extinguishers hang on a bracket on a free piece of wall, with the sign above: by the exits, the stairs and the kitchen */
 function extinguishers() {
   const sg = canvasMat('sign_ext', 200, 200, (g, w, h) => { g.fillStyle = '#c8141e'; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 8; g.strokeRect(10, 10, w - 20, h - 20); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(48, 74, 46, 98, 12); g.fill(); g.fillRect(62, 52, 18, 24); g.fillRect(50, 44, 44, 11); g.lineWidth = 7; g.beginPath(); g.moveTo(80, 60); g.quadraticCurveTo(116, 62, 108, 128); g.stroke(); g.beginPath(); g.moveTo(146, 168); g.bezierCurveTo(108, 150, 136, 120, 138, 92); g.bezierCurveTo(160, 112, 180, 146, 146, 168); g.fill(); });
@@ -105,12 +105,12 @@ function extinguishers() {
 }
 /* over an open stairwell there is no ceiling to hang a lamp on: use the underside of the landing above, or the ceiling at the top */
 function wellY(x, z, y, h) { const open = [['A', 2.9], ['Aw', 2.9], ['B', 2.9], ['B', 6.1], ['D', 3.8]].some(([k, c]) => Math.abs(y + h - c) < .4 && inPoly(PM(HOLE[k]), x, z)); if (!open) return h; const up = [...STAIRS.filter(s => s.land && s.y > y + h && inPoly(PM(s.land), x, z)).map(s => s.y - .2), ...CEILS.filter(c => c.y > y + h + .5 && inPoly(PM(c.p), x, z) && !(c.h || []).some(k => inPoly(PM(HOLE[k]), x, z))).map(c => c.y)]; return (up.length ? Math.min(...up) : y + h) - .035 - y; }
-function furnish() {
-  let dk = 0;
-  for (const r of ROOMS) {
+function furnish(rooms) {
+  let dk = 0; const farm = !!rooms; rooms ||= ROOMS.filter(r => !r.farm);
+  for (const r of rooms) {
     const f = frame(r.q), { W, D } = f, y = r.y, A = f.ang;
     const p = (n, a, b, ro = 0, s = 1) => { const [x, z] = f.at(a, b); put(n, x, y, z, A + ro, s); }, lampY = r.lamp ? r.lamp : r.l === 2 ? 4.0 : r.w === 'D' && r.l === 1 ? 3.02 : 2.86 - (r.w === 'D' ? .28 : 0) - (r.l === 1 && r.w !== 'B' ? .38 : r.l === 1 ? -.02 : 0);
-    if (!r.out) { const cx = Math.max(1, Math.round(W / 3)), cz = Math.max(1, Math.round(D / 3)); for (let i = 0; i < cx; i++) for (let j = 0; j < cz; j++) { const [x, z] = f.at(W * (i + .5) / cx, D * (j + .5) / cz), rh = r.loft ? ROOFH.B : r.w === 'D' && r.l === 1 ? ROOFH.D : null; if (rh && rh(x, z) < y + (r.loft ? 4.3 : 3.15)) continue; const small = W < 2.2 || D < 2.2, k = /lunch|loft/.test(r.k + (r.loft ? 'loft' : '')) ? 'pendant' : small || r.k === 'base' ? 'bulk' : 'panel', h = k === 'pendant' ? (r.loft ? 3.2 : 1.95) : r.k === 'base' ? 2.36 : wellY(x, z, y, lampY); put(k, x, y + h, z, A + (W > D ? 0 : Math.PI / 2)); LAMPS.push([x, y + h - .15, z]); } }
+    if (!r.out) { const cx = Math.max(1, Math.round(W / 3)), cz = Math.max(1, Math.round(D / 3)); for (let i = 0; i < cx; i++) for (let j = 0; j < cz; j++) { const [x, z] = f.at(W * (i + .5) / cx, D * (j + .5) / cz), rh = r.loft ? ROOFH.B : r.w === 'D' && r.l === 1 ? ROOFH.D : null; if (rh && rh(x, z) < y + (r.loft ? 4.3 : 3.15) || r.farm && WELLS.some(w => Math.abs(w.y - y - 3.2) < .3 && inPoly(w.p, x, z))) continue; const small = W < 2.2 || D < 2.2, k = /lunch|loft/.test(r.k + (r.loft ? 'loft' : '')) ? 'pendant' : small || r.k === 'base' ? 'bulk' : 'panel', h = k === 'pendant' ? (r.loft ? 3.2 : 1.95) : r.k === 'base' ? 2.36 : wellY(x, z, y, lampY); put(k, x, y + h, z, A + (W > D ? 0 : Math.PI / 2)); LAMPS.push([x, y + h - .15, z]); } }
     const desks = (m = [.5, .5, .5, .5], long = W >= D) => { // rows of facing desks
       const L = long ? W : D, B = long ? D : W, l0 = long ? m[0] : m[1], l1 = L - (long ? m[2] : m[3]), n = Math.max(1, Math.floor((l1 - l0) / 1.62)), rows = Math.max(1, Math.floor((B + .3) / 3.75)), single = B < 3.3;
       const one = (a, b, face) => { const [c, d] = long ? [a, b] : [b, a], [x, z] = f.at(c, d); if (blocked(x, z, y, 1.35)) return; const ro = (long ? (face > 0 ? 0 : Math.PI) : (face > 0 ? Math.PI / 2 : -Math.PI / 2)); dk++; put(['deskA', 'deskB', 'deskC'][dk * 7 % 3], x, y + .012, z, A + ro); const q = long ? [a + rr(-.12, .12), b + face * rr(.62, .82)] : [b + face * rr(.62, .82), a + rr(-.12, .12)], [X, Z] = f.at(...q); put(dk % 5 === 0 ? 'chairB' : dk % 7 === 0 ? 'chairT' : 'chairA', X, y + .012, Z, A + ro + rr(-.5, .5)); if (dk % 6 === 0) { const [bx1, bz1] = f.at(...(long ? [a + .6, b + face * .5] : [b + face * .5, a + .6])); put('bin', bx1, y, bz1); } };
@@ -136,6 +136,8 @@ function furnish() {
       case 'kitchen': for (let i = 0; i < 4; i++) p('hob', 5.2 + i * 1.02, D - .55, Math.PI); p('hood', 6.2, D - .6, 0); p('hood', 8.3, D - .6, 0); for (let i = 0; i < 5; i++) p('steelc', 7 + i * 1.25 + (i > 2 ? 1.6 : 0), .5, 0); for (let i = 0; i < 3; i++) p('fridge', .5, .7 + i * .8, Math.PI / 2); for (let i = 0; i < 3; i++) p('counter', 14 + i, D - .4, Math.PI); p('steelc', 2.8, D - .5, 0); break;
       case 'wc': { const n = 3; for (let i = 0; i < n; i++) { p('wc', W - .5, .62 + i * 1.1, -Math.PI / 2); if (i) p('stall', W - .75, .07 + i * 1.1, Math.PI / 2, 1); } p('basin', 1.4, D - .3, Math.PI); p('basin', 2.1, D - .3, Math.PI); p('wc', .5, .7, Math.PI / 2); break; }
       case 'wc1': p('basin', W / 2, .32, 0); p('wc', W / 2, D - .38, Math.PI); break;
+      case 'wcW': p('basin', W / 2, .32, 0); p('wc', W - .4, D * .5, -Math.PI / 2); break;
+      case 'wcS': p('basin', .32, D * .5, Math.PI / 2); p('wc', W / 2, D - .38, Math.PI); break; // the door is where the basin would be
       case 'wc2': p('wc', W - .4, .9, -Math.PI / 2); p('basin', 1.4, .32, 0); p('wc', W - .4, D - .8, -Math.PI / 2); p('basin', 1.4, D - .32, Math.PI); break;
       case 'shower': for (let i = 0; i < 3; i++) { p('showerh', W - .05, .65 + i * 1.2, -Math.PI / 2); if (i) p('stall', W - .75, .05 + i * 1.22, Math.PI / 2); } p('basin', 1.6, .32, 0); p('basin', 2.4, .32, 0); p('wc', 1.4, D - .4, Math.PI); break;
       case 'tech': p('rack', W - .5, 1, -Math.PI / 2); p('rack', W - .5, 1.75, -Math.PI / 2); p('boiler', W / 2, .5, 0); p('shelf', W / 2, D - .35, Math.PI); break;
@@ -144,14 +146,17 @@ function furnish() {
       case 'game': p('foos', W * .45, D * .62, 0); p('arcade', .55, .45, 0); p('arcade', 1.35, .45, 0); p('arcade', 2.15, .45, 0); for (let i = 0; i < 3; i++) { const [x, z] = f.at(.55 + i * .8, .45 - .16); picture(MAT['arc' + i], .56, .44, x, y + 1.36, z, A); MAT['arc' + i]; } p('couch', .6, D * .66, Math.PI / 2, .85); break;
       case 'quiet': p('sofa', W / 2, D - .5, Math.PI); p('arm', .6, D / 2, Math.PI / 2); p('ctable', W / 2, D / 2 + .2, 0); p('book', .22, D - 1.2, Math.PI / 2); plant(.45, .45, 1.4); break;
       case 'nursing': p('lounge', 1, 1, .6); p('ctable', 2, .7, Math.PI / 2, .8); p('sofa', W / 2 + .6, D - 1.4 + .3, Math.PI); plant(W - .4, .4, 1.4); break;
+      case 'none': break;
+      default: if (farm) farmRoom(r, f, p, y, A, { chairs, plant, screenArt }); break;
       case 'terrace': { const n = Math.floor(D / 3); for (let i = 0; i < n; i++) { const b = D * (i + .5) / n; if (blocked(...f.at(1.6, b), y, 2.2) && i % 2) continue; p('picnic', W / 2 + .7, b, Math.PI / 2 * (i % 2)); if (i % 2) p('parasol', W / 2 + .7 + 1.15, b, 0); if (i % 3 === 1) { p('outset', 1.35, b + 1, .2); } } for (let i = 0; i < D / 6; i++) { const n = MOVED.length; p('planter', W - .5, 1.5 + i * 6, Math.PI / 2); const [x, z] = f.at(W - .5, 1.5 + i * 6); if (MOVED.length > n) rnd(); else shrub(x, y + .5, z, .55); /* no planter, no bush */ } break; }
     }
     if (r.a && r.k !== 'office' && r.fm !== 'oak' || r.a && r.k === 'office') { const m = 'rug_' + r.n; if (!MAT[m]) mat(m, 'i', { color: r.a }, 'carpet', 1.2); const q = [[.35, .35], [W - .35, .35], [W - .35, D - .35], [.35, D - .35]].map(a => f.at(...a)); flat(m, q, y + .02); MAT[m].color.lerp(col('#ffffff'), .25).multiplyScalar(2.2); }
     if (r.fm && r.k === 'desks' && !r.loft && W > 4) { const [x, z] = f.at(W / 2, .02); const onGlass = MAPW.some(w => { const s = ((x - w.a[0]) * (w.b[0] - w.a[0]) + (z - w.a[1]) * (w.b[1] - w.a[1])) / w.len, o = Math.abs((x - w.a[0]) * (w.b[1] - w.a[1]) - (z - w.a[1]) * (w.b[0] - w.a[0])) / w.len; return o < .5 && w.ops.some(q => s > Math.min(q[1], q[2]) - 1.1 && s < Math.max(q[1], q[2]) + 1.1); }); if (!onGlass && !blocked(x, z, y, 1.2) && rnd() < .4) p('board', W / 2, .05, 0); }
   }
   // name plates beside doors
-  for (const r of ROOMS) if (r.code || /office/.test(r.n)) { const c = r.q.reduce((a, b) => [a[0] + b[0] / 4, a[1] + b[1] / 4], [0, 0]), [cx, cz] = P(...c); let b = null, bd = 9; for (const d of DOORS) { if (Math.abs(d.y - r.y) > .5) continue; const k = Math.hypot(d.cx - cx, d.cz - cz); if (k < bd) { bd = k; b = d; } } if (!b) continue; const m = canvasMat('sign_' + r.n, 512, 200, (g, w, h) => { g.fillStyle = r.a || '#714b67'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = '700 58px Caveat, "Segoe Print", "Bradley Hand", cursive'; g.fillText(r.n, 28, 90, 456); g.font = '500 34px system-ui'; g.fillText((r.code || '') + '  ' + (r.w ? WING[r.w][1] : ''), 28, 152, 456); });
+  for (const r of rooms) if (r.code || !farm && /office/.test(r.n)) { const c = r.q.reduce((a, b) => [a[0] + b[0] / 4, a[1] + b[1] / 4], [0, 0]), [cx, cz] = P(...c); let b = null, bd = 9; for (const d of DOORS) { if (Math.abs(d.y - r.y) > .5) continue; const k = Math.hypot(d.cx - cx, d.cz - cz); if (k < bd) { bd = k; b = d; } } if (!b) continue; const m = canvasMat('sign_' + r.n, farm ? 256 : 512, farm ? 100 : 200, (g, w, h) => { if (farm) { g.scale(.5, .5); w *= 2; h *= 2; } g.fillStyle = r.a || '#714b67'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = '700 58px Caveat, "Segoe Print", "Bradley Hand", cursive'; g.fillText(r.n, 28, 90, 456); g.font = '500 34px system-ui'; g.fillText((r.code || '') + '  ' + (r.w ? WING[r.w][1] : ''), 28, 152, 456); });
     const ux = Math.cos(b.ang), uz = -Math.sin(b.ang), sx = uz, sz = -ux, out = ((b.cx - cx) * sx + (b.cz - cz) * sz) > 0 ? 1 : -1; const o = b.w / 2 + .34; picture(m, .46, .18, b.cx - ux * o + sx * out * .22, r.y + 1.62, b.cz - uz * o + sz * out * .22, Math.atan2(sx * out, sz * out)); }
+  if (farm) return;
   LANTERNS.forEach((q, i) => { put('lantern', q.x, q.y, q.z); LAMPS.push([q.x, q.y, q.z, 1]); });
   extinguishers();
 }
@@ -275,5 +280,5 @@ function buildTerrain() {
   for (let i = 0; i < 150; i++) { const a = rnd() * 6.283, r = rr(210, 330), x = Math.cos(a) * r, z = Math.sin(a) * r; if (z < -60 && x < 10 || nearRoad(x, z, 4)) continue; put(rnd() < .5 ? 'oakA' : 'oakB', x, groundH(x, z) - .2, z, rnd() * 6, rr(1, 1.7)); }
   for (const [x, y] of [[420, 480], [440, 540], [470, 505], [385, 600], [500, 400], [560, 372]]) { const [a, b] = P(...AE(x, y)); shrub(a, groundH(a, b) + .3, b, 1.1); }
   let k = 0; for (let i = 0; i < 26000 && k < 9000; i++) { const x = rr(-62, 62), z = rr(-55, 55); if (inPoly(OUTM, x, z) || isPaved(x, z) || isPaved(x + .3, z) || isPaved(x, z + .3) || nearRoad(x, z, .3)) continue; const s = rr(.7, 1.5); tuft(x, groundH(x, z) - .02, z, rnd() * 6, s); k++; }
-  buildRoads(); buildSites(); raceLine(); buildWindows(); buildGrass(isPaved);
+  buildRoads(); buildFarms(); raceLine(); buildWindows(); buildGrass(isPaved);
 }

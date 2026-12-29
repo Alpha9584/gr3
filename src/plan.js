@@ -7,7 +7,9 @@
    Opening: [type, from, to, sill?, head?] measured along the wall's main axis
             w window, d door, D double door, g glass panel, o open gap, h serving hatch, a arch */
 const S = 0.083, OX = 543, OY = 478, F = [122.5, 9.5];
-const P = (x, y) => [(x - OX) * S, (y - OY) * S];
+let FM = null; // while Farm 1 or 2 is being built (farms.js): how its own plan lies in the world
+const P = (x, y) => FM ? [FM.a * x - FM.b * y + FM.x, FM.b * x + FM.a * y + FM.z] : [(x - OX) * S, (y - OY) * S];
+const IP = (x, z) => { if (!FM) return [x / S + OX, z / S + OY]; const u = x - FM.x, v = z - FM.z, k = FM.a * FM.a + FM.b * FM.b; return [(FM.a * u + FM.b * v) / k, (FM.a * v - FM.b * u) / k]; }; // metres back to plan pixels
 const LV = { a1: 3.2, b2: 6.4, d0: 1.2, d1: 4.1, base: -1.5 };
 
 const WALLS = [

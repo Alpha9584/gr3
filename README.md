@@ -13,7 +13,7 @@ Open `index.html` in Chrome (tested). Other recent browsers with WebGL 2 should 
 - `src/windows.js`: the rooms behind the village windows, and the light in the pool
 - `src/real.js`: weathering, reflections, contact shadows, skipping rooms that cannot be seen
 - `src/roads.js`: public roads, village, cars, traffic
-- `src/sites.js`: Farm 1 and Farm 2 as fenced building sites
+- `src/farmplans.js`: the plans of Farm 1 and Farm 2 as numbers; `src/farms.js`: builds them and decides what is drawn from how far
 - `src/life.js`: baked indoor light, people, rain, recorded sounds
 - `src/play.js`: driving, talking, the Duck Attack arcade game
 - `src/folk.js`: Youssef, Wajih, Hamza, Mark, the swimmer, the man in the kitchen, Cécile, MAO the duck man, and the rusty car

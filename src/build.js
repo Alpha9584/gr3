@@ -71,7 +71,7 @@ function applyEnv(ext, int, kx, ki) {
 /* ---------- geometry buckets, one mesh per material and area ---------- */
 const buckets = new Map(), statics = new THREE.Group(); scene.add(statics);
 function bucket(m, zone) { const k = m + '|' + zone; let b = buckets.get(k); if (!b) buckets.set(k, b = { m, zone, p: [], n: [], u: [], i: [] }); return b; }
-const zoneOf = (x, z, y) => (x < 0 ? 'w' : 'e') + (z < 0 ? 'n' : 's') + (y > 3 ? 1 : 0);
+const zoneOf = (x, z, y) => FARMS.length && farmAt(x, z) ? 'F' + farmAt(x, z).id + FAR : (x < 0 ? 'w' : 'e') + (z < 0 ? 'n' : 's') + (y > 3 ? 1 : 0);
 /* quad a,b,c,d counter-clockwise seen from the front; texture mapped in metres */
 function quad(m, a, b, c, d, uv) {
   const M = MAT[m], s = 1 / M.userData.metres, B = bucket(m, zoneOf(a.x, a.z, a.y)), k = B.p.length / 3;
@@ -96,7 +96,7 @@ const cyl = (m, r0, r1, h, x, y, z, seg = 16, ry = 0, rx = 0, rz = 0) => addGeo(
 function flushBuckets() {
   for (const b of buckets.values()) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); g.setIndex(b.i); if (/^(e|slate|clay|cobble|xstone|deck|paver|gravel|xbrick|blue|zinc)$/.test(b.m)) g.setAttribute('gh', footHeight(b));
-    const me = new THREE.Mesh(g, MAT[b.m]), M = MAT[b.m]; me.castShadow = !M.transparent && !/lamp|screen|lawn|gravel|soil|paver/.test(b.m); me.receiveShadow = !M.transparent; if (M.transparent) me.renderOrder = 5; statics.add(me);
+    const me = new THREE.Mesh(g, MAT[b.m]), M = MAT[b.m]; farmPart(me, b.zone, b.m); me.castShadow = !M.transparent && !/lamp|screen|lawn|gravel|soil|paver/.test(b.m); me.receiveShadow = !M.transparent; if (M.transparent) me.renderOrder = 5; statics.add(me);
   }
   buckets.clear();
 }
@@ -175,7 +175,7 @@ function wall(w, st) {
   }
   piece(s, len + ext, y0, st.y1, s === -ext ? 2 : 1, 2);
   function bar(s0, s1, y0, y1, d, o = 0, m = fx) { const c = pt((s0 + s1) / 2, o, (y0 + y1) / 2); box(m, s1 - s0, y1 - y0, d, c.x, c.y, c.z, ang); }
-  function pane(s0, s1, y0, y1) { quad(ext ? 'glass' : 'iglass', pt(s0, 0, y0), pt(s1, 0, y0), pt(s1, 0, y1), pt(s0, 0, y1)); const c = pt((s0 + s1) / 2, 0, 0); collider(c.x, c.z, -ang, (s1 - s0) / 2, .04, y0, y1); }
+  function pane(s0, s1, y0, y1) { if (FM && ext) farmPane(pt(s0, 0, y0), pt(s1, 0, y0), pt(s1, 0, y1), pt(s0, 0, y1)); quad(ext ? 'glass' : 'iglass', pt(s0, 0, y0), pt(s1, 0, y0), pt(s1, 0, y1), pt(s0, 0, y1)); const c = pt((s0 + s1) / 2, 0, 0); collider(c.x, c.z, -ang, (s1 - s0) / 2, .04, y0, y1); }
   function fill(o) {
     const W = o.s1 - o.s0, f = .055, side = L === 'e' ? 1 : -1;
     if (o.ty === 'w' || o.ty === 'g') {
@@ -212,17 +212,17 @@ function skirt(m, p, y0, y1, solid) { // vertical faces round a polygon
   let A = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; A += a[0] * b[1] - b[0] * a[1]; }); const q = A > 0 ? p : [...p].reverse();
   q.forEach((a, i) => { const b = q[(i + 1) % q.length]; quad(m, V3(b[0], y0, b[1]), V3(a[0], y0, a[1]), V3(a[0], y1, a[1]), V3(b[0], y1, b[1])); });
 }
-function buildFloors() {
-  for (const s of SLABS) { const p = PM(s.p), h = (s.h || []).map(k => PM(HOLE[k])); flat(s.m, p, s.y + .009, h); /* a hair above the walls that end at this height, or the two flicker */ surface(p, s.y, h); h.forEach(q => { const r = [...q].reverse(); r.forEach((a, i) => { const b = r[(i + 1) % r.length]; for (const [u, v] of [[a, b], [b, a]]) quad('i', V3(u[0], s.y - .3, u[1]), V3(v[0], s.y - .3, v[1]), V3(v[0], s.y, v[1]), V3(u[0], s.y, u[1])); }); }); }
-  for (const c of CEILS) { flat('ceil', PM(c.p), c.y, (c.h || []).map(k => PM(HOLE[k])), true); if (c.side) { const r = PM(c.p); r.forEach((a, i) => { const b = r[(i + 1) % r.length]; for (const [u, v] of [[a, b], [b, a]]) quad('i', V3(u[0], c.side, u[1]), V3(v[0], c.side, v[1]), V3(v[0], c.y, v[1]), V3(u[0], c.y, u[1])); }); } }
-  for (const s of LANDINGS) { const p = PM(s.p); flat(s.m === 'stone' ? 'xstone' : s.m, p, s.y); surface(p, s.y); skirt(s.m === 'deck' ? 'xbrick' : 'xstone', p, -.1, s.y); }
-  for (const r of ROOMS) if (r.fm && !r.out) { const cx = r.q.reduce((s, a) => s + a[0] / r.q.length, 0), cy = r.q.reduce((s, a) => s + a[1] / r.q.length, 0), g = PM(r.q.map(([x, y]) => [x + Math.sign(x - cx) * 2.45, y + Math.sign(y - cy) * 2.45])); /* floors meet under the walls and in open doorways */ flat(r.fm, g, r.y + .018, []); }
+function buildFloors(slabs = SLABS, ceils = CEILS, lands = LANDINGS, rooms = ROOMS) {
+  for (const s of slabs) { const p = PM(s.p), h = (s.h || []).map(k => PM(HOLE[k])); flat(s.m, p, s.y + .009, h); /* a hair above the walls that end at this height, or the two flicker */ surface(p, s.y, h); h.forEach(q => { const r = [...q].reverse(); r.forEach((a, i) => { const b = r[(i + 1) % r.length]; for (const [u, v] of [[a, b], [b, a]]) quad('i', V3(u[0], s.y - .3, u[1]), V3(v[0], s.y - .3, v[1]), V3(v[0], s.y, v[1]), V3(u[0], s.y, u[1])); }); }); }
+  for (const c of ceils) { flat('ceil', PM(c.p), c.y, (c.h || []).map(k => PM(HOLE[k])), true); if (c.side) { const r = PM(c.p); r.forEach((a, i) => { const b = r[(i + 1) % r.length]; for (const [u, v] of [[a, b], [b, a]]) quad('i', V3(u[0], c.side, u[1]), V3(v[0], c.side, v[1]), V3(v[0], c.y, v[1]), V3(u[0], c.y, u[1])); }); } }
+  for (const s of lands) { const p = PM(s.p); flat(s.m === 'stone' ? 'xstone' : s.m, p, s.y); surface(p, s.y); skirt(s.m === 'deck' ? 'xbrick' : 'xstone', p, -.1, s.y); }
+  for (const r of rooms) if (r.fm && !r.out) { const cx = r.q.reduce((s, a) => s + a[0] / r.q.length, 0), cy = r.q.reduce((s, a) => s + a[1] / r.q.length, 0), g = PM(r.q.map(([x, y]) => [x + Math.sign(x - cx) * 2.45, y + Math.sign(y - cy) * 2.45])); /* floors meet under the walls and in open doorways */ flat(r.fm, g, r.y + .018, []); }
 }
 
 /* ---------- roofs ---------- */
 const GABLEDOOR = { B1: { x: [844, 856], y: 565, h: [6.4, 8.52] }, S0: { x: [844, 856], y: 565, h: [6.4, 8.52] } }; // the loft door goes through two gables
-function buildRoofs() {
-  for (const r of ROOFS) {
+function buildRoofs(roofs = ROOFS) {
+  for (const r of roofs) {
     let [nw, ne, se, sw] = PM(r.q); // run along the ridge: e0a->e0b is eave side 0, e1a->e1b is eave side 1
     const [a0, b0, a1, b1] = r.axis === 'v' ? [nw, sw, ne, se] : [nw, ne, sw, se], mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], ra = mid(a0, a1), rb = mid(b0, b1), half = Math.hypot(a0[0] - a1[0], a0[1] - a1[1]) / 2, pitch = (r.ridge - r.eave) / half;
     const ax = [rb[0] - ra[0], rb[1] - ra[1]], al = Math.hypot(...ax), un = [ax[0] / al, ax[1] / al], pn = [-un[1], un[0]];
@@ -237,7 +237,7 @@ function buildRoofs() {
       quad('slate', ...q); const lo = q.map(v => v.clone().setY(v.y - .16)); quad('xwood', lo[1], lo[0], lo[3], lo[2]);
       for (const [i, j] of [[0, 1], [1, 2], [3, 0]]) quad('zinc', lo[i], lo[j], q[j], q[i]);
       const g0 = at(e, o0, u0, .06), g1 = at(e, o1, u0, .06), gl = g0.distanceTo(g1), gm = g0.clone().add(g1).multiplyScalar(.5); cyl('zinc', .075, .075, gl, gm.x, gm.y, gm.z, 10, -Math.atan2(g1.z - g0.z, g1.x - g0.x), 0, Math.PI / 2);
-      for (const t of r.id === 'A1' ? [.01] : r.id === 'A2' ? [.99] : [.01, .99]) { const d = at(e, t, -.05 / half, 0), h = r.eave - .1; cyl('zinc', .045, .045, h + .1, d.x, h / 2 - .1, d.z, 8); }
+      for (const t of r.id === 'A1' ? [.01] : r.id === 'A2' ? [.99] : [.01, .99]) { const d = at(e, t, -.05 / half, 0), g0 = r.base || 0, h = r.eave - .1 - g0; cyl('zinc', .045, .045, h + .1, d.x, g0 + h / 2 - .1, d.z, 8); }
       const slope = Math.atan(pitch), len = at(e, 0, 0, 0).distanceTo(at(e, 0, 1, 0)), dir = at(e, .5, 1, 0).sub(at(e, .5, 0, 0)).normalize(), yaw = Math.atan2(-dir.x, -dir.z);
       const patch = (m, t, up, w, h, th, lift) => { const c = at(e, t, up, 0), nn = V3(dir.x, 0, dir.z).multiplyScalar(-Math.sin(slope)).setY(Math.cos(slope)).normalize(); c.addScaledVector(nn, lift); box(m, w, th, h, c.x, c.y, c.z, yaw, slope); return c; };
       const vx = (r.vel || []).filter(v => v[0] === e).map(v => v[1]); vx.forEach(t => { patch('frame', t, .42, 1.0, 1.35, .1, .17); patch('solar', t, .42, .84, 1.18, .02, .235); patch('velux', t, .42, .86, 1.2, .004, -.135); for (const q of [-.45, .45]) patch('white', t + q / al, .42, .05, 1.3, .12, -.1); { const du = .63 / Math.hypot(half, r.ridge - r.eave); for (const q of [-du, du]) patch('white', t, .42 + q, .95, .05, .12, -.1); }  });
@@ -245,7 +245,7 @@ function buildRoofs() {
     }
     cyl('zinc', .09, .09, al + .3, (ra[0] + rb[0]) / 2, r.ridge + .14, (ra[1] + rb[1]) / 2, 10, -Math.atan2(un[1], un[0]), 0, Math.PI / 2);
     for (const [A, B, C, s] of [[a0, a1, ra, 0], [b0, b1, rb, 1]]) { // gables, limewashed on both sides plus indoor face
-      const y = Math.min(r.eave, 5.7) - (r.id === 'B' || r.id === 'S' ? 0 : .0), lo = r.id === 'B' ? 6.2 : r.id === 'D' ? 4 : y - .05, p = (q, h, k) => V3(q[0] - un[0] * k * (s ? 1 : -1), h, q[1] - un[1] * k * (s ? 1 : -1));
+      const y = Math.min(r.eave, 5.7) - (r.id === 'B' || r.id === 'S' ? 0 : .0), lo = r.lo ? r.lo : r.id === 'B' ? 6.2 : r.id === 'D' ? 4 : y - .05, p = (q, h, k) => V3(q[0] - un[0] * k * (s ? 1 : -1), h, q[1] - un[1] * k * (s ? 1 : -1));
       for (const [k, m, fl] of [[0, 'e', s], [.36, 'i', !s]]) { const g = [p(A, lo, k), p(B, lo, k), p(B, r.eave, k), p(A, r.eave, k)], t3 = [p(A, r.eave, k), p(B, r.eave, k), p(C, r.ridge, k), p(C, r.ridge, k)]; const way = GABLEDOOR[r.id + s]; const w = (s ? 1 : -1) * (m === 'e' ? 1 : -1), q0 = g[1].clone().sub(g[0]).cross(g[3].clone().sub(g[0])), f = (q0.x * un[0] + q0.z * un[1]) * w < 0; const parts = !way ? [g, t3] : (() => { // leave the doorway to the loft open
           const [d0, d1] = way.x.map(x => { const q = P(x, way.y); return ((q[0] - A[0]) * (B[0] - A[0]) + (q[1] - A[1]) * (B[1] - A[1])) / ((B[0] - A[0]) ** 2 + (B[1] - A[1]) ** 2); }), at2 = (u, h) => p([A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u], h, k), top = u => r.eave + (r.ridge - r.eave) * (1 - Math.abs(2 * u - 1)), cuts = [0, d0, d1, .5, 1].sort((x, y) => x - y), out = [];
           for (let i = 0; i < 4; i++) { const u = cuts[i], v = cuts[i + 1], col = (y0, y1, y2) => out.push([at2(u, y0), at2(v, y0), at2(v, y2), at2(u, y1)]); if (u >= d0 - 1e-6 && v <= d1 + 1e-6) { col(lo, way.h[0], way.h[0]); col(way.h[1], top(u), top(v)); } else col(lo, top(u), top(v)); }
@@ -299,9 +299,8 @@ function buildSpecialRoofs() {
 }
 
 /* ---------- stairs ---------- */
-function buildStairs() {
-  for (const s of STAIRS) {
-    if (s.land) { const p = PM(s.land); flat('wood', p, s.y); surface(p, s.y); flat('i', p, s.y - .2, [], true); for (const q of [p, [...p].reverse()]) skirt('i', q, s.y - .2, s.y); continue; }
+function stairRun(s) {
+    if (s.land) { const p = PM(s.land); flat('wood', p, s.y); surface(p, s.y); flat('i', p, s.y - .2, [], true); for (const q of [p, [...p].reverse()]) skirt('i', q, s.y - .2, s.y); return; }
     const a = P(s.a[0], s.a[1]), b = P(s.b[0], s.b[1]), L = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-d[1], d[0]], w = s.w / 2, H = s.b[2] - s.a[2], N = Math.round(Math.abs(H) / .178), yaw = -Math.atan2(d[1], d[0]), g = L / N;
     const up = H > 0, lo = up ? s.a[2] : s.b[2];
     for (let i = 0; i < N; i++) { const m = (i + .5) * g, x = a[0] + d[0] * m, z = a[1] + d[1] * m, y = s.a[2] + H * (up ? (i + 1) / N : i / N), k = s.stone ? 'xstone' : 'wood';
@@ -311,7 +310,9 @@ function buildStairs() {
     const mk = (o, h, th, m, dy) => { const p = V3(a[0] + n[0] * o, s.a[2] + dy, a[1] + n[1] * o), r = V3(b[0] + n[0] * o, s.b[2] + dy, b[1] + n[1] * o), O = new THREE.Object3D(); O.position.copy(p).add(r).multiplyScalar(.5); O.lookAt(r); O.updateMatrix(); addGeo(m, new THREE.BoxGeometry(th, h, p.distanceTo(r)), O.matrix); };
     if (!s.stone) for (const o of [-w, w]) mk(o, .26, .04, 'white', -.15); const fr = s.stone ? 'frame' : 'iframe';
     if (!s.stone || s.w > 1.2) for (const o of [-w + .03, w - .03]) { for (let i = 0; i < 6; i++) { const t = (i + .5) / 6, h0 = s.a[2] + H * i / 6, h1 = s.a[2] + H * (i + 1) / 6; collider(a[0] + (b[0] - a[0]) * t + n[0] * o, a[1] + (b[1] - a[1]) * t + n[1] * o, -yaw, L / 12, .02, Math.min(h0, h1), Math.max(h0, h1) + 1.2); } mk(o, .04, .04, fr, .95); for (let i = 0; i <= 3; i++) { const t = i / 3; box(fr, .025, .95, .025, a[0] + (b[0] - a[0]) * t + n[0] * o, s.a[2] + H * t + .475, a[1] + (b[1] - a[1]) * t + n[1] * o, yaw); } }
-  }
+}
+function buildStairs() {
+  for (const s of STAIRS) stairRun(s);
   // spiral stairs between wings C and D
   const T = 18, sp = SPIRAL; cyl('frame', .07, .07, 4.3, SP.x, 2.15, SP.z, 14);
   for (let i = 0; i < T; i++) { const a = sp.a0 + sp.turn * (i + .5) / T, y = 3.2 * (i + 1) / T, da = sp.turn / T * .54, sh = new THREE.Shape(); sh.moveTo(.06, 0); sh.lineTo(sp.r1 * Math.cos(da), sp.r1 * Math.sin(da)); sh.lineTo(sp.r1 * Math.cos(da), -sp.r1 * Math.sin(da)); sh.closePath(); const g = new THREE.ExtrudeGeometry(sh, { depth: .04, bevelEnabled: false }); g.rotateX(Math.PI / 2); addGeo('zinc', g, M4(SP.x, y, SP.z, -a));
@@ -329,8 +330,8 @@ function buildStairs() {
   { const a = P(375, 191.9), b = P(422, 232), y0 = 4.1, y1 = 6.3, two = (u, v) => { quad('i', V3(u[0], y0, u[1]), V3(v[0], y0, v[1]), V3(v[0], y1, v[1]), V3(u[0], y1, u[1])); quad('i', V3(v[0], y0, v[1]), V3(u[0], y0, u[1]), V3(u[0], y1, u[1]), V3(v[0], y1, v[1])); }; two([a[0], a[1]], [b[0], a[1]]); two([a[0], a[1]], [a[0], b[1]]); { const e = P(419.7, 191.9), f = P(421.8, 232.2), q = (u, v, y0, y1) => { for (const [m, n] of [[u, v], [v, u]]) quad('i', V3(m[0], y0, m[1]), V3(n[0], y0, n[1]), V3(n[0], y1, n[1]), V3(m[0], y1, m[1])); }; q([e[0], e[1]], [e[0], f[1]], 5.56, 6.3); /* the tower's outer wall starts here: cover it, and close the ledge below */ quad('i', V3(e[0], 5.56, e[1]), V3(f[0], 5.56, e[1]), V3(f[0], 5.56, f[1]), V3(e[0], 5.56, f[1])); } collider((a[0] + b[0]) / 2, a[1], 0, (b[0] - a[0]) / 2, .04, y0, y1); collider(a[0], (a[1] + b[1]) / 2, 0, .04, (b[1] - a[1]) / 2, y0, y1); }
   // raised landing in Cinderella: closed below, railed above
   rail([434.8, 217.5], [434.8, 229], 4.1); rail([424.6, 217.5], [434.8, 217.5], 4.1); { const a = P(424.6, 217.5), b = P(434.8, 229), c = P(434.6, 247.5); box('i', b[0] - a[0], .7, b[1] - a[1], (a[0] + b[0]) / 2, 3.55, (a[1] + b[1]) / 2); collider((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0, (b[0] - a[0]) / 2, (b[1] - a[1]) / 2, 3.2, 3.9); collider(c[0], (b[1] + c[1]) / 2, 0, .03, (c[1] - b[1]) / 2, 3.2, 5); } gr([331, 692], [290, 693.5]);
-  buildStairs.guard = () => { // every edge with a drop behind it and nothing in front of it gets a rail
-    const px = p => [p[0] / S + OX, p[1] / S + OY], edges = [...STAIRS.filter(s => s.land).map(s => [s.land, s.y, 1]), ...SLABS.flatMap(s => (s.h || []).map(k => [HOLE[k], s.y, -1])), ...LANDINGS.map(s => [s.p, s.y, 1])]; let made = 0;
+  buildStairs.guard = (stairs = STAIRS, slabs = SLABS, lands = LANDINGS) => { // every edge with a drop behind it and nothing in front of it gets a rail
+    const px = p => IP(...p), edges = [...stairs.filter(s => s.land).map(s => [s.land, s.y, 1]), ...slabs.flatMap(s => (s.h || []).map(k => [HOLE[k], s.y, -1])), ...lands.map(s => [s.p, s.y, 1])]; let made = 0;
     for (const [q, y, side] of edges) { const p = PM(q); p.forEach((a, i) => { const b = p[(i + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, k = inPoly(p, mx - uz * .05, mz + ux * .05) ? 1 : -1, ox = uz * k * side, oz = -ux * k * side, N = Math.max(2, Math.round(L / .08)), open = [];
       for (let j = 0; j <= N; j++) { const x = a[0] + ux * L * j / N, z = a[1] + uz * L * j / N; let free = floor1(x - ox * .06, z - oz * .06, y + .05, .05) > y - .1; for (let e = -.35; free && e < .5; e += .12) { const [m, n] = resolve(x + ox * e, z + oz * e, y); if (Math.hypot(m - x - ox * e, n - z - oz * e) > .02) free = false; } open.push(free && [.12, .3].every(e => floor1(x + ox * e, z + oz * e, y, .4) < y - .7)); }
       for (let j = 0; j <= N; j++) if (open[j]) { let e = j; while (open[e + 1]) e++; const s = Math.max(0, j / N - .25 / L), t = Math.min(1, e / N + .25 / L), at = u => px([a[0] + ux * L * u - ox * .03, a[1] + uz * L * u - oz * .03]); if ((e - j) * L / N > .15) { rail(at(s), at(t), y, y > 1.3 ? 'iframe' : 'frame'); made++; } j = e; } }); }
