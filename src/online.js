@@ -4,12 +4,12 @@ const cleanName = s => String(s || '').replace(/[^\p{L}\p{N} ._'-]/gu, '').repla
 function netStart() {
   const url = window.GR3_SERVER || (/^https?:$/.test(location.protocol) ? location.origin.replace(/^http/, 'ws') + '/ws' : ''); if (!url || NET.ws) return netLabel();
   let w; try { w = new WebSocket(url); } catch { return netLabel(); } NET.ws = w;
-  w.onopen = () => { NET.tries = 0; NET.open = true; NET.seen = ''; w.send(JSON.stringify({ t: 'j', n: NET.name })); };
+  w.onopen = () => { NET.tries = 0; NET.open = true; NET.seen = ''; w.send(JSON.stringify({ t: 'j', n: NET.name, ...(GM.on && NET.was ? { was: NET.was, no: GM.g.no } : {}) })); };
   w.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } netGot(m); };
-  w.onclose = () => { NET.ws = null; NET.open = false; NET.id = 0; for (const id of [...NET.others.keys()]) netGone(id); netLabel(); if (++NET.tries < 6) setTimeout(netStart, 1500 * 2 ** NET.tries); };
+  w.onclose = () => { NET.ws = null; NET.open = false; if (NET.id) NET.was = NET.id; NET.id = 0; for (const id of [...NET.others.keys()]) netGone(id); netLabel(); if (++NET.tries < 6) setTimeout(netStart, 1500 * 2 ** NET.tries); };
 }
 function netGot(m) {
-  if (m.t === 'w') { NET.id = m.id; for (const p of m.p) netJoin(p.id, p.n, p.v); netLabel(); if (LOCAL.g) { LOCAL.g = null; clearGame(); GM.g = null; GM.mine = false; } if (m.g) gameGot({ t: 'g', g: m.g }); }
+  if (m.t === 'w') { if (GM.on && !LOCAL.g) { if (m.g?.no === GM.g.no && m.g.p.some(p => p[0] === m.id)) GM.g = { ...GM.g, own: GM.g.own.map(o => o === NET.was ? m.id : o), boss: GM.g.boss === NET.was ? m.id : GM.g.boss }; else gameEnd({ why: 'gone', k: GM.g.k, p: [], win: [] }); } NET.id = m.id; for (const p of m.p) netJoin(p.id, p.n, p.v); netLabel(); if (LOCAL.g) { LOCAL.g = null; clearGame(); GM.g = null; GM.mine = false; } if (m.g) gameGot({ t: 'g', g: m.g }); }
   else if (m.t === '+') { netJoin(m.id, m.n); say('', cleanName(m.n) + ' is here.'); netLabel(); }
   else if (m.t === 'g' || m.t === 'e') gameGot(m);
   else if (m.t === 'i') { const o = NET.others.get(m.id); if (o && Array.isArray(m.v)) o.sc = m.v; }
